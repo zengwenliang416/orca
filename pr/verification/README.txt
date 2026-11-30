@@ -6,8 +6,8 @@ Rerun against the worktree (reuses the current out/ build):
 Rerun after product changes (rebuilds the e2e app and CLI first):
   /tmp/fleet-e2e/run.sh <orca-checkout> --build
 
-run.sh copies spec/fleet-verify.spec.ts into tests/e2e/zz-fleet-verify/ (it imports repo
-fixtures by relative path), runs it with ORCA_BACKGROUND_LAUNCH=1 on the electron-headless
+run.sh copies spec/fleet-verify.spec.ts and spec/fleet-e2e-hook-cli.ts into
+tests/e2e/zz-fleet-verify/ (they import repo fixtures by relative path), runs it with ORCA_BACKGROUND_LAUNCH=1 on the electron-headless
 project, deletes the copy, and prints `git status --short` (expect empty).
 It also unsets ORCA_* / CLAUDE_CODE_SESSION* from the caller's env: run from inside an Orca
 agent session, the built CLI otherwise inherits ORCA_AGENT_SESSION_ID and refuses --from
@@ -28,6 +28,9 @@ dispatch -> B; B run-create (nested Run, a worker may not coordinate its own Run
 task-create, dispatch -> C); Claude hooks A working, B PermissionRequest, C Stop; UI pinned to
 uiLanguage 'en'; in-window drawer Board -> Fleet -> node click -> keyboard -> Board; then the
 pop-out via window.api.dashboard.openPopout().
+
+fleet-e2e-hook-cli.ts holds the hook endpoint, Claude hook and built-CLI helpers copied from
+upstream test fixtures that stablyai/orca#46786 removed.
 
 DOM assumptions a Fleet layout change (e.g. project headers) may break, all in the spec:
 - fleetTree(): a team is a <section> whose direct child is an <h3> (its collapse trigger); node buttons exclude the one inside that <h3>; depth is the

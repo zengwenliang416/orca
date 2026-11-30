@@ -1,8 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { expect, type Page } from '@stablyai/playwright-test'
-import { postClaudeHook, readHookEndpoint } from '../agents/session-fixtures/agent-hook-endpoint'
-import { runBuiltOrcaCli } from '../orchestration/completed-worker-retirement-fixture'
+import { postClaudeHook, readHookEndpoint, runBuiltOrcaCli } from './fleet-e2e-hook-cli'
 import {
   ensureTerminalVisible,
   waitForActiveWorktree,
@@ -119,6 +118,17 @@ async function dialogInfo(page: Page) {
       )
     }
   })
+}
+
+// xterm draws the replayed output after the dialog is visible; read once a pane marker is on screen.
+async function renderedDialogInfo(page: Page) {
+  await expect
+    .poll(async () => (await dialogInfo(page))?.xterm.includes('FLEET_MARKER_PANE_') ?? false, {
+      timeout: 10_000,
+      message: 'terminal preview never drew a pane marker'
+    })
+    .toBe(true)
+  return dialogInfo(page)
 }
 
 function previewDialog(page: Page) {
@@ -300,7 +310,7 @@ test('fleet view end to end', async ({ orcaPage: page, electronApp }) => {
   // Board card click on C to capture the reference dialog.
   await page.getByRole('button').filter({ hasText: 'FLEET-C' }).first().click()
   await expect(previewDialog(page)).toBeVisible()
-  const boardDialog = await dialogInfo(page)
+  const boardDialog = await renderedDialogInfo(page)
   log('board dialog for C', boardDialog)
   await page.screenshot({ path: `${OUT}/02-board-dialog-C.png` })
   await closePreview(page)
@@ -363,7 +373,7 @@ test('fleet view end to end', async ({ orcaPage: page, electronApp }) => {
     .filter({ hasText: 'FLEET-C' })
     .click()
   await expect(previewDialog(page)).toBeVisible()
-  const fleetDialog = await dialogInfo(page)
+  const fleetDialog = await renderedDialogInfo(page)
   log('fleet dialog for C', fleetDialog)
   await page.screenshot({ path: `${OUT}/04-fleet-dialog-C.png` })
   expect(fleetDialog?.title).toBe(boardDialog?.title)
@@ -428,15 +438,28 @@ test('fleet view end to end', async ({ orcaPage: page, electronApp }) => {
   )
   await page.evaluate(() => window.api.dashboard.openPopout())
   let popout: Page | null = null
-  await expect
-    .poll(
-      async () => {
-        popout = electronApp.windows().find((w) => w.url().includes('popout')) ?? null
-        return popout !== null
-      },
-      { timeout: 20_000 }
+  const windowUrls = async () => ({
+    playwright: electronApp.windows().map((w) => w.url()),
+    native: await electronApp.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().map((w) => w.webContents.getURL())
+    ),
+    popoutSetting: await page.evaluate(
+      () => window.__store!.getState().settings?.experimentalAgentDashboardPopout
     )
-    .toBe(true)
+  })
+  try {
+    await expect
+      .poll(
+        async () => {
+          popout = electronApp.windows().find((w) => w.url().includes('popout')) ?? null
+          return popout !== null
+        },
+        { timeout: 20_000 }
+      )
+      .toBe(true)
+  } finally {
+    log('windows after openPopout', await windowUrls())
+  }
   const after = await electronApp.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows().map((w) => ({ id: w.id, visible: w.isVisible(), title: w.getTitle() }))
   )

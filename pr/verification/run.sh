@@ -13,7 +13,7 @@ if [[ "${2:-}" == "--build" ]]; then
 fi
 
 mkdir -p "$SPEC_DIR"
-cp "$HERE/spec/fleet-verify.spec.ts" "$SPEC_DIR/"
+cp "$HERE/spec/fleet-verify.spec.ts" "$HERE/spec/fleet-e2e-hook-cli.ts" "$SPEC_DIR/"
 
 # A caller running inside an Orca agent session leaks its identity; the CLI then fences --from.
 unset_args=()
