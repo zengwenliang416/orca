@@ -1821,6 +1821,32 @@ body[data-modal-overlay-open]
   background-color: transparent;
 }
 
+/* A theme's glass (theme-glass.ts): the sidebars paint their colors at the theme's tint and blur the
+   background behind them. The right sidebar's column is the glass; its card adds no second layer. */
+:root[data-theme-background][data-theme-glass] [data-shell-card] [data-sidebar-content-shell] {
+  background-color: color-mix(
+    in srgb,
+    var(--worktree-sidebar) calc(var(--orca-theme-glass-tint) * 100%),
+    transparent
+  );
+  backdrop-filter: blur(var(--orca-theme-glass-blur));
+}
+
+:root[data-theme-background][data-theme-glass]
+  [data-shell-card]
+  :is([data-right-sidebar-panel-column], [data-app-left-column] .titlebar-left) {
+  background-color: color-mix(
+    in srgb,
+    var(--shell-frame) calc(var(--orca-theme-glass-tint) * 100%),
+    transparent
+  );
+  backdrop-filter: blur(var(--orca-theme-glass-blur));
+}
+
+:root[data-theme-background][data-theme-glass] [data-shell-card] [data-right-sidebar-panel-card] {
+  background-color: transparent;
+}
+
 /* Only terminal, agent-chat and room bodies are translucent; other tabs, empty groups and split gutters keep the old base. */
 :root:is([data-window-material], [data-theme-background])
   [data-tab-group-body-id]:not([data-translucent-tab-body]),

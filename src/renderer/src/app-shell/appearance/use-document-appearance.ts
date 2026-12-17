@@ -13,6 +13,8 @@ import { useWindowActive } from '../../lib/window-activity/use-window-active'
 import { tolerantPluginThemeBackgroundRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-background'
 import { tolerantPluginThemeComposerRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-composer'
 import { applyThemeComposer, themeComposerPaint } from './theme-composer'
+import { tolerantPluginThemeGlassRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-glass'
+import { applyThemeGlass } from './theme-glass'
 import {
   findCodeEditorTheme,
   paintCodeEditorColors,
@@ -161,6 +163,18 @@ export function useDocumentAppearance(): void {
       themeComposerPaint(themeComposer, { reduceMotion, windowActive: composerWindowActive })
     )
   }, [themeComposer, reduceMotion, composerWindowActive])
+
+  const registeredGlass = pluginTheme?.glass
+  const themeGlass = useMemo(
+    () =>
+      registeredGlass === undefined
+        ? undefined
+        : tolerantPluginThemeGlassRegistration.parse(registeredGlass),
+    [registeredGlass]
+  )
+  useEffect(() => {
+    applyThemeGlass(themeGlass)
+  }, [themeGlass])
 
   // Why after useAppThemePaint: a followed editor reads the colors it just painted. Built-in
   // choices resolve before the plugin list loads; a plugin choice follows the app until then.

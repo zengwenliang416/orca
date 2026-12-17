@@ -13,6 +13,12 @@ import {
   type PluginThemeComposer
 } from './plugin-theme-composer'
 import {
+  pluginThemeGlassSchema,
+  tolerantPluginThemeGlass,
+  tolerantPluginThemeGlassRegistration,
+  type PluginThemeGlass
+} from './plugin-theme-glass'
+import {
   pluginThemeTokenColorsSchema,
   tolerantPluginThemeTokenColors,
   type PluginThemeTokenColorRule
@@ -132,6 +138,10 @@ function pluginAppThemeArtifactSchema(strictness: PluginArtifactStrictness) {
     composer: (strictness === 'strict'
       ? pluginThemeComposerSchema
       : z.unknown().transform(tolerantPluginThemeComposer)
+    ).optional(),
+    glass: (strictness === 'strict'
+      ? pluginThemeGlassSchema
+      : z.unknown().transform(tolerantPluginThemeGlass)
     ).optional()
   }
   return (strictness === 'strict' ? z.strictObject(fields) : z.object(fields)).refine(
@@ -165,6 +175,7 @@ const pluginThemeRegistrationSchema = lazyZodSchema(() =>
       tokenColors: pluginThemeTokenColorsSchema.optional(),
       background: tolerantPluginThemeBackgroundRegistration,
       composer: tolerantPluginThemeComposerRegistration,
+      glass: tolerantPluginThemeGlassRegistration,
       id: pluginContentIdSchema,
       /** Changes whenever the theme's content does, so a cached paint can be checked. */
       revision: z.string().max(128),
@@ -178,7 +189,11 @@ const pluginThemeRegistrationSchema = lazyZodSchema(() =>
 export type PluginAppThemeArtifact = Pick<
   PluginThemeRegistration,
   'base' | 'tokens' | 'tokenColors'
-> & { background?: PluginThemeBackgroundArtifact; composer?: PluginThemeComposer }
+> & {
+  background?: PluginThemeBackgroundArtifact
+  composer?: PluginThemeComposer
+  glass?: PluginThemeGlass
+}
 export type PluginThemeRegistration = z.infer<typeof pluginThemeRegistrationSchema>
 
 /** Parses a theme and fills its omitted tokens. */
@@ -192,7 +207,8 @@ export function parsePluginAppThemeArtifact(
     tokens: completePluginAppThemeTokens(theme.tokens),
     ...(theme.tokenColors?.length ? { tokenColors: theme.tokenColors } : {}),
     ...(theme.background ? { background: theme.background } : {}),
-    ...(theme.composer ? { composer: theme.composer } : {})
+    ...(theme.composer ? { composer: theme.composer } : {}),
+    ...(theme.glass ? { glass: theme.glass } : {})
   }
 }
 

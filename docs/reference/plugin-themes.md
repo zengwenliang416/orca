@@ -189,6 +189,35 @@ An app theme may style the caret and edge of the agent chat composer (Orca 1.4.3
 - An installed theme with a value this release does not know keeps the rest; that value reads as
   its default. Earlier releases ignore the field (`validate:plugin` on them reports it).
 
+### Glass
+
+An app theme with a `background` may turn the agent chat and the sidebars into glass that lets
+the background through (Orca Custom 1.4.312 and later; official Orca ignores the field):
+
+```json
+{
+  "base": "dark",
+  "tokens": { "--background": "#1b1430", "--foreground": "#e8e0ff" },
+  "background": { "path": "images/dusk.webp" },
+  "glass": { "blur": 12, "tint": 0.75 }
+}
+```
+
+- While the background shows (terminal Background Opacity below 1, and Reduce Visual Effects off),
+  the chat canvas, the person's message bubbles, the composer and the left and right sidebars
+  paint their usual colors at `tint` over the background, and the chat canvas and the sidebars
+  blur what is behind them by `blur` pixels.
+- `tint` (0.6 to 1, default 0.75) is how much of each surface's own color covers the background;
+  1 is opaque. The floor keeps most of each surface's color; still check text contrast over your
+  brightest frame, since a light theme over a dark frame, or the reverse, loses contrast first.
+- `blur` (0 to 32, default 12) is the blur radius in pixels.
+- Code blocks, cards, menus and dialogs stay as they are. A chat split beside terminals in one tab
+  stays opaque.
+- Without a `background`, or without `glass`, nothing changes. An installed theme with an
+  out-of-range value reads that value as its default.
+- Runtime colors from `appearance.applyKeepingBackground` keep the replaced theme's glass with its
+  background.
+
 ## Terminal themes
 
 ```json
