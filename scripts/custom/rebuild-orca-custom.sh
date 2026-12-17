@@ -17,7 +17,7 @@ PRS=(
   44525 # Fleet view
 )
 
-BRANCH=custom/orca-custom
+BRANCH=${ORCA_CUSTOM_BRANCH:-custom/orca-custom}
 IDENTITY_SUBJECT='custom: Orca Custom identity'
 SCRIPT_SUBJECT='custom: add Orca Custom rebuild script'
 IMAGE=${ORCA_CUSTOM_IMAGE:-/Volumes/zwl/orca-custom/build.sparseimage}
@@ -105,7 +105,7 @@ for pr in "${PRS[@]}"; do
       git diff --name-only --diff-filter=U >&2
       git merge --abort
       git checkout --quiet "$BRANCH"
-      die "resolve #$pr by hand (merge it on $TAG, commit, rerun); nothing was changed on $BRANCH"
+      die "resolve #$pr by hand: on a detached $TAG checkout run git -c rerere.enabled=true merge refs/custom-pr/$pr, fix, git -c rerere.enabled=true commit, then rerun (rerere replays it); nothing was changed on $BRANCH"
     fi
   fi
 done
