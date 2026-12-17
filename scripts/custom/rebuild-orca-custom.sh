@@ -76,10 +76,14 @@ print_replace_steps() {
 == to install this build (manual; this script never touches $INSTALLED_APP)
 The running terminal daemon executes code from inside $INSTALLED_APP, so replace it only when no
 session needs to survive: quit Orca Custom (Cmd+Q) with no sessions you need, or right after a reboot.
-  1. Quit Orca Custom and confirm nothing runs from the old bundle:
+  1. Quit Orca Custom, then check that nothing still runs from the old bundle. The terminal daemon keeps
+     running after Cmd+Q; if this lists anything, sessions are still live, so stop here:
        pgrep -fl "$INSTALLED_APP/" || echo "nothing running from it"
-  2. Replace the bundle:
+  2. Move the old bundle aside (ditto merges into an existing bundle, and stale files break its signature),
+     then copy the new one in:
+       mv "$INSTALLED_APP" "\$HOME/.Trash/Orca Custom $(date +%Y%m%d-%H%M%S).app"
        ditto "$dest" "$INSTALLED_APP"
+       codesign --verify --deep --strict "$INSTALLED_APP"
   3. Open Orca Custom. Expect the Keychain prompt for "orca Safe Storage" again (new ad-hoc signature); choose Always Allow.
 STEPS
 }
