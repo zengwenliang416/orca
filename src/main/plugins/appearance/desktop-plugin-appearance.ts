@@ -1,7 +1,7 @@
 import { app, nativeTheme } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../plugin-service'
-import { createPluginAppearanceService } from './plugin-appearance-service'
+import { createPluginAppearanceService } from './plugin-appearance-service-factory'
 
 export function createDesktopPluginAppearance(
   store: Store,
