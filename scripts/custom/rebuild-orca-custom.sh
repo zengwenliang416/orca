@@ -26,10 +26,13 @@ IDENTITY_SUBJECT='custom: Orca Custom identity'
 BUILD_ROOT=${ORCA_CUSTOM_BUILD_ROOT:-$HOME/orca-custom-build}
 WORKTREE=${ORCA_CUSTOM_WORKTREE:-$BUILD_ROOT/orca}
 OUTPUT_DIR=${ORCA_CUSTOM_OUTPUT_DIR:-/Volumes/zwl/orca-custom}
-INSTALLED_APP='/Applications/Orca Custom.app'
+# Earlier names of the installed bundle; the replace steps move these aside too.
+PREVIOUS_INSTALLED_APPS=('/Applications/Orca Custom.app')
 MIN_SYSTEM_FREE_KIB=$((15 * 1024 * 1024))
 # The default stable rustc can be too old for the helpers' crates; a pinned toolchain is installed beside it.
 RUST_TOOLCHAIN=${ORCA_CUSTOM_RUST_TOOLCHAIN:-1.100.1}
+
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 die() { echo "rebuild-orca-custom: $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
@@ -57,11 +60,29 @@ for arg in "$@"; do
 done
 [[ -n $TAG ]] || die "usage: $0 <tag|latest> [--push] [--skip-build | --plan-publish]"
 
-# A new folder per build: <OUTPUT_DIR>/builds/<tag>-<12-char sha>/Orca Custom.app.
+# Every bundle path Launch Services knows for this app id, one per line.
+registered_copies() {
+  "$LSREGISTER" -dump | awk -v id="$APP_ID" '
+    /^-{10,}/ { if (found && path != "") print path; path = ""; found = 0 }
+    /^path:/ { sub(/^path: */, ""); sub(/ \(0x[0-9a-f]+\)$/, ""); path = $0 }
+    /^identifier:/ { if ($2 == id) found = 1 }
+    END { if (found && path != "") print path }' | sort -u
+}
+
+# Build copies would otherwise show in Launchpad and Spotlight next to the installed app.
+unregister_build_copy() {
+  "$LSREGISTER" -u "$1"
+  if registered_copies | grep -qxF "$1"; then
+    die "Launch Services still lists $1 after lsregister -u"
+  fi
+  echo "unregistered from Launch Services: $1"
+}
+
+# A new folder per build: <OUTPUT_DIR>/builds/<tag>-<12-char sha>/<product name>.app.
 publish_dest() {
   local commit dest
   commit=$(git rev-parse --short=12 HEAD)
-  dest="$OUTPUT_DIR/builds/$TAG-$commit/Orca Custom.app"
+  dest="$OUTPUT_DIR/builds/$TAG-$commit/$APP_BUNDLE"
   case "$dest/" in
     /Applications/* | /System/Volumes/Data/Applications/*) die "refusing to publish into /Applications: $dest" ;;
   esac
@@ -70,26 +91,41 @@ publish_dest() {
 }
 
 print_replace_steps() {
-  local dest=$1
+  local dest=$1 stamp old
+  stamp=$(date +%Y%m%d-%H%M%S)
   cat <<STEPS
 
-== to install this build (manual; this script never touches $INSTALLED_APP)
-The running terminal daemon executes code from inside $INSTALLED_APP, so replace it only when no
-session needs to survive: quit Orca Custom (Cmd+Q) with no sessions you need, or right after a reboot.
-  1. Quit Orca Custom, then check that nothing still runs from the old bundle. The terminal daemon keeps
+== to install this build (manual; this script never touches /Applications)
+The running terminal daemon executes code from inside the installed bundle, so replace it only when no
+session needs to survive: quit the app (Cmd+Q) with no sessions you need, or right after a reboot.
+  1. Quit the app, then check that nothing still runs from an old bundle. The terminal daemon keeps
      running after Cmd+Q; if this lists anything, sessions are still live, so stop here:
-       pgrep -fl "$INSTALLED_APP/" || echo "nothing running from it"
-  2. Move the old bundle aside (ditto merges into an existing bundle, and stale files break its signature),
-     then copy the new one in:
-       mv "$INSTALLED_APP" "\$HOME/.Trash/Orca Custom $(date +%Y%m%d-%H%M%S).app"
+STEPS
+  for old in "$INSTALLED_APP" "${PREVIOUS_INSTALLED_APPS[@]}"; do
+    echo "       pgrep -fl \"$old/\" || echo \"nothing running from $old\""
+  done
+  cat <<STEPS
+  2. Move every old bundle aside (ditto merges into an existing bundle, and stale files break its signature;
+     an old name left in /Applications keeps showing in Launchpad and Spotlight), then copy the new one in:
+STEPS
+  for old in "$INSTALLED_APP" "${PREVIOUS_INSTALLED_APPS[@]}"; do
+    echo "       [ -e \"$old\" ] && mv \"$old\" \"\$HOME/.Trash/$(basename "$old" .app) $stamp.app\""
+  done
+  cat <<STEPS
        ditto "$dest" "$INSTALLED_APP"
        codesign --verify --deep --strict "$INSTALLED_APP"
-  3. Open Orca Custom. Expect the Keychain prompt for "orca Safe Storage" again (new ad-hoc signature); choose Always Allow.
+  3. Open $APP_NAME. Expect the Keychain prompt for "orca Safe Storage" again (new ad-hoc signature); choose Always Allow.
+     userData stays ~/Library/Application Support/orca: it comes from package.json's name, not the bundle name.
 STEPS
 }
 
 [[ -d $WORKTREE/.git || -f $WORKTREE/.git ]] || die "no worktree at $WORKTREE (git worktree add $WORKTREE $BRANCH)"
 cd "$WORKTREE"
+APP_ID=$(node -p "require('./config/electron-builder.config.cjs').appId")
+# One source for the display name: the builder config reads the same file.
+APP_NAME=$(node -p "require('./config/orca-custom-identity.json').productName")
+APP_BUNDLE="$APP_NAME.app"
+INSTALLED_APP="/Applications/$APP_BUNDLE"
 
 if [[ $PLAN_PUBLISH == 1 ]]; then
   if [[ $TAG == latest ]]; then
@@ -97,7 +133,7 @@ if [[ $PLAN_PUBLISH == 1 ]]; then
   fi
   DEST=$(publish_dest)
   echo "HEAD:        $(git rev-parse HEAD)"
-  echo "build from:  $WORKTREE/dist/mac-arm64/Orca Custom.app"
+  echo "build from:  $WORKTREE/dist/mac-arm64/$APP_BUNDLE"
   echo "publish to:  $DEST"
   if [[ -e $DEST ]]; then
     echo "status:      already published; a real run would stop instead of overwriting it"
@@ -188,16 +224,17 @@ low pnpm run build:desktop:assets
 low pnpm run build:native
 
 check_system_disk "package"
-step "package Orca Custom.app (arm64, unpacked, ad-hoc signed)"
+step "package $APP_BUNDLE (arm64, unpacked, ad-hoc signed)"
 COMMIT=$(git rev-parse --short=12 HEAD)
 rm -rf "$WORKTREE/dist/mac-arm64"
 # Ship the release's own version: a "-custom" prerelease suffix would sort below that release in daemon,
 # orcad and update-policy comparisons. The commit stays visible through ORCA_BUILD_COMMIT.
 ORCA_BUILD_COMMIT=$COMMIT \
   low node_modules/.bin/electron-builder --config config/electron-builder.config.cjs --mac dir --arm64 -c.mac.identity=-
-APP="$WORKTREE/dist/mac-arm64/Orca Custom.app"
+APP="$WORKTREE/dist/mac-arm64/$APP_BUNDLE"
 [[ -d $APP ]] || die "missing $APP"
 codesign --verify --deep --strict "$APP"
+unregister_build_copy "$APP"
 
 DEST=$(publish_dest)
 step "publish to $DEST"
@@ -205,7 +242,15 @@ step "publish to $DEST"
 mkdir -p "$(dirname "$DEST")"
 ditto "$APP" "$DEST"
 codesign --verify --deep --strict "$DEST"
+unregister_build_copy "$DEST"
 echo "app: $DEST"
+echo "Launch Services copies of $APP_ID (only /Applications should be listed):"
+while IFS= read -r copy; do
+  case $copy in
+    /Applications/*) echo "  $copy" ;;
+    *) echo "  $copy  <- outside /Applications; remove with: $LSREGISTER -u \"$copy\"" ;;
+  esac
+done < <(registered_copies)
 print_replace_steps "$DEST"
 
 if [[ $PUSH == 1 ]]; then
