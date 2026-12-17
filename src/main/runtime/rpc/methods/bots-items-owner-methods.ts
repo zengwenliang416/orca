@@ -9,7 +9,6 @@ import {
 import {
   BotItemsOwnerList,
   BotItemsOwnerMark,
-  BotItemsOwnerOpened,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus
@@ -26,7 +25,9 @@ import {
   readBotItemMarkFacts,
   withBotItemMarkWrites
 } from './bots-items-owner-mark-prune'
+import { BOT_ITEM_OWNER_ANSWER_METHOD } from './bots-items-owner-answer'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
+import { BOT_ITEM_OWNER_OPENED_METHOD } from './bots-items-owner-opened'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
   assertItemsOfBot,
@@ -36,7 +37,6 @@ import {
   itemMarksChange,
   itemsClearedOf,
   itemsClearToOf,
-  markItemsSeen,
   ownerActor
 } from './bots-items-owner-person'
 import { botItemListScope, botItemsOfPeople } from '../../../bots/bot-item-access'
@@ -250,25 +250,6 @@ const SNOOZE = defineMethod({
   }
 })
 
-const OPENED = defineMethod({
-  name: 'bots.items.owner.opened',
-  permission: 'workspace',
-  share: SHARE_BY_BOT,
-  params: BotItemsOwnerOpened,
-  handler: async (params, context) => {
-    ownerActor(context)
-    const { runtime } = context
-    const requested =
-      params.seenEventId !== undefined ? parseBotItemEventId(params.seenEventId) : null
-    if (params.seenEventId !== undefined && requested === null) {
-      throw new BotItemError('invalid_argument', 'seenEventId takes an event id such as e41.')
-    }
-    const latest = await runtime.botItems.store().latestEventId(params.botId)
-    const target = requested !== null ? Math.min(requested, latest) : latest
-    return { seenEventId: await markItemsSeen(context, params.botId, target) }
-  }
-})
-
 // Activity's read / clear / unread per item, kept on the bot so the desktop, a paired desktop and the phone
 // agree; each person's own, as their seen mark is (`bots.items.owner.opened`).
 const MARK = defineMethod({
@@ -319,9 +300,10 @@ const MARK = defineMethod({
 export const BOT_ITEMS_OWNER_METHODS = [
   LIST,
   SHOW,
+  BOT_ITEM_OWNER_ANSWER_METHOD,
   BOT_ITEM_OWNER_COMMENT_METHOD,
   STATUS,
   SNOOZE,
-  OPENED,
+  BOT_ITEM_OWNER_OPENED_METHOD,
   MARK
 ]
