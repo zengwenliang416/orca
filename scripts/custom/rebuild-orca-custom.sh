@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Rebuild "Orca Custom": an official release tag + open upstream PRs + the local identity commit.
-# Usage: scripts/custom/rebuild-orca-custom.sh <tag> [--push] [--skip-build]
-#   <tag>         official release tag, e.g. v1.4.312 ("latest" = newest v* tag on upstream)
-#   --push        after a successful build, push custom/orca-custom to origin with --force-with-lease
-#   --skip-build  stop after the branch is assembled (no install, no package)
+# Usage: scripts/custom/rebuild-orca-custom.sh <tag> [--push] [--skip-build | --plan-publish]
+#   <tag>           official release tag, e.g. v1.4.312 ("latest" = newest v* tag on upstream)
+#   --push          after a successful build, push custom/orca-custom to origin with --force-with-lease
+#   --skip-build    stop after the branch is assembled (no install, no package)
+#   --plan-publish  touch nothing: print where the current HEAD's build would be published and the replace steps
+# Each build is published to a new folder, never over the installed app: the running terminal daemon
+# executes code from inside the installed bundle, so replacing it is a manual step done with no live sessions.
 # Stops with a non-zero exit on any merge conflict that has no recorded (rerere) resolution.
 
 set -euo pipefail
@@ -23,6 +26,7 @@ IDENTITY_SUBJECT='custom: Orca Custom identity'
 BUILD_ROOT=${ORCA_CUSTOM_BUILD_ROOT:-$HOME/orca-custom-build}
 WORKTREE=${ORCA_CUSTOM_WORKTREE:-$BUILD_ROOT/orca}
 OUTPUT_DIR=${ORCA_CUSTOM_OUTPUT_DIR:-/Volumes/zwl/orca-custom}
+INSTALLED_APP='/Applications/Orca Custom.app'
 MIN_SYSTEM_FREE_KIB=$((15 * 1024 * 1024))
 # The default stable rustc can be too old for the helpers' crates; a pinned toolchain is installed beside it.
 RUST_TOOLCHAIN=${ORCA_CUSTOM_RUST_TOOLCHAIN:-1.100.1}
@@ -42,17 +46,63 @@ TAG=${1:-}
 shift || true
 PUSH=0
 SKIP_BUILD=0
+PLAN_PUBLISH=0
 for arg in "$@"; do
   case $arg in
     --push) PUSH=1 ;;
     --skip-build) SKIP_BUILD=1 ;;
+    --plan-publish) PLAN_PUBLISH=1 ;;
     *) die "unknown argument: $arg" ;;
   esac
 done
-[[ -n $TAG ]] || die "usage: $0 <tag|latest> [--push] [--skip-build]"
+[[ -n $TAG ]] || die "usage: $0 <tag|latest> [--push] [--skip-build | --plan-publish]"
+
+# A new folder per build: <OUTPUT_DIR>/builds/<tag>-<12-char sha>/Orca Custom.app.
+publish_dest() {
+  local commit dest
+  commit=$(git rev-parse --short=12 HEAD)
+  dest="$OUTPUT_DIR/builds/$TAG-$commit/Orca Custom.app"
+  case "$dest/" in
+    /Applications/* | /System/Volumes/Data/Applications/*) die "refusing to publish into /Applications: $dest" ;;
+  esac
+  [[ $dest != "$INSTALLED_APP" ]] || die "refusing to publish over $INSTALLED_APP"
+  echo "$dest"
+}
+
+print_replace_steps() {
+  local dest=$1
+  cat <<STEPS
+
+== to install this build (manual; this script never touches $INSTALLED_APP)
+The running terminal daemon executes code from inside $INSTALLED_APP, so replace it only when no
+session needs to survive: quit Orca Custom (Cmd+Q) with no sessions you need, or right after a reboot.
+  1. Quit Orca Custom and confirm nothing runs from the old bundle:
+       pgrep -fl "$INSTALLED_APP/" || echo "nothing running from it"
+  2. Replace the bundle:
+       ditto "$dest" "$INSTALLED_APP"
+  3. Open Orca Custom. Expect the Keychain prompt for "orca Safe Storage" again (new ad-hoc signature); choose Always Allow.
+STEPS
+}
 
 [[ -d $WORKTREE/.git || -f $WORKTREE/.git ]] || die "no worktree at $WORKTREE (git worktree add $WORKTREE $BRANCH)"
 cd "$WORKTREE"
+
+if [[ $PLAN_PUBLISH == 1 ]]; then
+  if [[ $TAG == latest ]]; then
+    TAG=$(git tag -l 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+  fi
+  DEST=$(publish_dest)
+  echo "HEAD:        $(git rev-parse HEAD)"
+  echo "build from:  $WORKTREE/dist/mac-arm64/Orca Custom.app"
+  echo "publish to:  $DEST"
+  if [[ -e $DEST ]]; then
+    echo "status:      already published; a real run would stop instead of overwriting it"
+  else
+    echo "status:      new folder; a real run would create it with ditto"
+  fi
+  print_replace_steps "$DEST"
+  exit 0
+fi
 [[ -z $(git status --porcelain --untracked-files=no) ]] || die "worktree $WORKTREE has uncommitted changes"
 
 export TMPDIR=$BUILD_ROOT/tmp
@@ -145,12 +195,14 @@ APP="$WORKTREE/dist/mac-arm64/Orca Custom.app"
 [[ -d $APP ]] || die "missing $APP"
 codesign --verify --deep --strict "$APP"
 
-step "publish to $OUTPUT_DIR"
-mkdir -p "$OUTPUT_DIR"
-rm -rf "$OUTPUT_DIR/Orca Custom.app"
-ditto "$APP" "$OUTPUT_DIR/Orca Custom.app"
-codesign --verify --deep --strict "$OUTPUT_DIR/Orca Custom.app"
-echo "app: $OUTPUT_DIR/Orca Custom.app"
+DEST=$(publish_dest)
+step "publish to $DEST"
+[[ ! -e $DEST ]] || die "$DEST already exists; not overwriting a published build"
+mkdir -p "$(dirname "$DEST")"
+ditto "$APP" "$DEST"
+codesign --verify --deep --strict "$DEST"
+echo "app: $DEST"
+print_replace_steps "$DEST"
 
 if [[ $PUSH == 1 ]]; then
   step "push $BRANCH"
