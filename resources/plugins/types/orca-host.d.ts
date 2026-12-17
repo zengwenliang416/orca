@@ -160,6 +160,12 @@ declare module 'orca/host' {
       result: { revision: string; themeId: string; mode: "dark" | "light"; delivery: "published" }
       surfaces: "worker"
     }
+    /** Same params and checks as `appearance.apply`, and the app theme it publishes keeps the background image or video of the installed theme selected in that mode until now (applying again keeps the same one). `backgroundFrom` names that theme, or is null when none was selected. `app` may not set a background itself. Since host API 1.11. */
+    "appearance.applyKeepingBackground": {
+      params: { expectedRevision: string; app: string; terminal: string }
+      result: { revision: string; themeId: string; mode: "dark" | "light"; delivery: "published"; backgroundFrom: string | null }
+      surfaces: "worker"
+    }
     /** Selects app themes this plugin contributes (`contributes.themes`) for light mode, dark mode or both, as the Settings picker does, with their backgrounds. Ids are `plugin:<this plugin's key>/<theme id>`; a theme of another plugin, a runtime theme from `appearance.apply`, or a theme whose mode differs from its slot is refused with `invalid_params`. Leaves the light/dark mode and terminal colors as they are. Returns the ids it selected, null for a slot it left alone; selection, not renderer acknowledgement. Since host API 1.11. */
     "appearance.selectTheme": {
       params: { light?: string; dark?: string }

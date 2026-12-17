@@ -33,6 +33,7 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`statusBar.update`](#statusbarupdate) | none | worker | no | 1.2 | Changes one of the plugin's `contributes.statusBarItems` (named by `id`): fields given replace their current value, `visible: false` hides it. Desktop app only; lasts until Orca restarts, and is hidden while the plugin is disabled. A plugin with `main` and status bar items has its worker started when it is enabled and kept running while it stays enabled, so a worker can poll and update its items without an event or a hook. |
 | [`appearance.read`](#appearanceread) | `appearance:write` | worker | no | 1.4 | Reads the current desktop appearance revision for a conditional update. |
 | [`appearance.apply`](#appearanceapply) | `appearance:write` | worker | yes | 1.4 | Publishes owned app/editor and terminal colors and selects them in the desktop. Returns publication, not renderer acknowledgement. |
+| [`appearance.applyKeepingBackground`](#appearanceapplykeepingbackground) | `appearance:write` | worker | yes | 1.11 | Same params and checks as `appearance.apply`, and the app theme it publishes keeps the background image or video of the installed theme selected in that mode until now (applying again keeps the same one). `backgroundFrom` names that theme, or is null when none was selected. `app` may not set a background itself. |
 | [`appearance.selectTheme`](#appearanceselecttheme) | `appearance:write` | worker | yes | 1.11 | Selects app themes this plugin contributes (`contributes.themes`) for light mode, dark mode or both, as the Settings picker does, with their backgrounds. Ids are `plugin:<this plugin's key>/<theme id>`; a theme of another plugin, a runtime theme from `appearance.apply`, or a theme whose mode differs from its slot is refused with `invalid_params`. Leaves the light/dark mode and terminal colors as they are. Returns the ids it selected, null for a slot it left alone; selection, not renderer acknowledgement. |
 | [`appearance.setBackgroundOpacity`](#appearancesetbackgroundopacity) | `appearance:write` | worker | yes | 1.11 | Sets Background Opacity (Settings › Terminal › Window), 0 to 1: how much a theme background or window material shows through terminals and chats. 1 makes them opaque. Desktop only; the user can change it again in Settings. |
 | [`workspace.list`](#workspacelist) | `workspace:read` | worker | no | 1.3 | Lists every workspace, Git worktrees and folders, on every host Orca reaches; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. |
@@ -223,6 +224,14 @@ Publishes owned app/editor and terminal colors and selects them in the desktop. 
 
 ```ts
 (params: { expectedRevision: string; app: string; terminal: string }) => { revision: string; themeId: string; mode: "dark" | "light"; delivery: "published" }
+```
+
+### `appearance.applyKeepingBackground`
+
+Same params and checks as `appearance.apply`, and the app theme it publishes keeps the background image or video of the installed theme selected in that mode until now (applying again keeps the same one). `backgroundFrom` names that theme, or is null when none was selected. `app` may not set a background itself.
+
+```ts
+(params: { expectedRevision: string; app: string; terminal: string }) => { revision: string; themeId: string; mode: "dark" | "light"; delivery: "published"; backgroundFrom: string | null }
 ```
 
 ### `appearance.selectTheme`

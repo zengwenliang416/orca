@@ -7,6 +7,13 @@ function unavailable(): never {
 }
 
 export const PLUGIN_APPEARANCE_SETTINGS_HANDLERS = {
+  'appearance.applyKeepingBackground': bind(
+    PLUGIN_HOST_API['appearance.applyKeepingBackground'],
+    async (params, { services, scope, pluginId }) =>
+      services.appearance
+        ? services.appearance.applyKeepingBackground(pluginId, params, scope)
+        : unavailable()
+  ),
   'appearance.selectTheme': bind(
     PLUGIN_HOST_API['appearance.selectTheme'],
     async (params, { services, scope, pluginId }) =>
