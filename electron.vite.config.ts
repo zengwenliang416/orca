@@ -58,6 +58,10 @@ const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } =
   import.meta.url
 )('./config/dark-build-switches.cjs')
 const DARK_BUILD_DEFINES = darkBuildDefines()
+const { productName: ORCA_CUSTOM_PRODUCT_NAME }: { productName: string } = createRequire(
+  import.meta.url
+)('./config/orca-custom-identity.json')
+const ORCA_CUSTOM_PRODUCT_NAME_LITERAL = JSON.stringify(ORCA_CUSTOM_PRODUCT_NAME)
 
 // Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
 const ORCA_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
@@ -232,6 +236,7 @@ export const electronViteConfig: UserConfig = {
       ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
       ORCA_CUSTOM_BUILD: 'true',
+      ORCA_CUSTOM_PRODUCT_NAME: ORCA_CUSTOM_PRODUCT_NAME_LITERAL,
       ...DARK_BUILD_DEFINES
     },
     resolve: {
