@@ -185,7 +185,8 @@ it(
       { themes: [{ id: 'night', title: 'Night', path: 'night.json' }] },
       {
         'night.json': app({
-          background: { path: 'night.webp', opacity: 0.9 }
+          background: { path: 'night.webp', opacity: 0.9 },
+          glass: { blur: 8, tint: 0.7 }
         }),
         'night.webp': 'x'
       }
@@ -225,6 +226,7 @@ it(
       expect(host.state.settings.pluginAppThemeDark).toBe(runtimeId)
       expect(listed(runtimeId)?.tokens['--primary']).toBe('#ff8fd8')
       expect(listed(runtimeId)?.background).toEqual(sourceBackground)
+      expect(listed(runtimeId)?.glass).toEqual({ blur: 8, tint: 0.7 })
     }
 
     expect(await publish('appearance.apply')).toMatchObject({

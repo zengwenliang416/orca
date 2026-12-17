@@ -110,6 +110,35 @@
   );
 }
 
+/* A theme's glass (theme-glass.ts): the canvas lets the background through at the theme's tint and
+   blurs it; the person's bubbles and the composer use the same tint over that canvas. */
+:root[data-theme-background][data-theme-glass]
+  :is(
+    [data-terminal-chat-pane],
+    [data-structured-agent-session-overlay-tab-id],
+    [data-room-overlay-tab-id]
+  )
+  [data-native-chat-root] {
+  --orca-glass-share: calc(var(--orca-theme-glass-tint) * 100%);
+  --chat-user-surface: color-mix(
+    in srgb,
+    var(
+        --chat-user-message,
+        color-mix(in srgb, var(--chat-source-foreground) var(--chat-user-mix), var(--chat-canvas))
+      )
+      var(--orca-glass-share),
+    transparent
+  );
+  --chat-composer-surface: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--chat-source-foreground) var(--chat-composer-mix), var(--chat-canvas))
+      var(--orca-glass-share),
+    transparent
+  );
+  background-color: color-mix(in srgb, var(--chat-canvas) var(--orca-glass-share), transparent);
+  backdrop-filter: blur(var(--orca-theme-glass-blur));
+}
+
 /* Registered so 100cqi resolves to px against the scroller's parent container and inherits as that width. */
 @property --native-chat-scroll-outer {
   syntax: '<length>';

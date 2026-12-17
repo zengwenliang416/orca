@@ -29,6 +29,8 @@ export const PLUGIN_PANEL_PATH_ICON_SINCE = '1.4.274'
 export const PLUGIN_PANEL_WHEN_HIDDEN_SINCE = '1.4.291'
 /** First release that reads an app theme's `composer` (chat composer caret and focus edge). */
 export const PLUGIN_THEME_COMPOSER_SINCE = '1.4.311'
+/** First release that reads an app theme's `glass` (translucent, blurred chat and sidebars); Orca Custom 1.4.312. */
+export const PLUGIN_THEME_GLASS_SINCE = '1.4.312'
 
 type PluginFieldDoc = {
   description: string
