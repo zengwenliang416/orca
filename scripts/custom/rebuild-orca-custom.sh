@@ -19,11 +19,13 @@ PRS=(
 
 BRANCH=${ORCA_CUSTOM_BRANCH:-custom/orca-custom}
 IDENTITY_SUBJECT='custom: Orca Custom identity'
-IMAGE=${ORCA_CUSTOM_IMAGE:-/Volumes/zwl/orca-custom/build.sparseimage}
-BUILD_ROOT=${ORCA_CUSTOM_BUILD_ROOT:-/Volumes/orca-custom-build}
+# The build tree must sit on APFS: pnpm links and Orca's profile state need hard links, which exFAT lacks.
+BUILD_ROOT=${ORCA_CUSTOM_BUILD_ROOT:-$HOME/orca-custom-build}
 WORKTREE=${ORCA_CUSTOM_WORKTREE:-$BUILD_ROOT/orca}
 OUTPUT_DIR=${ORCA_CUSTOM_OUTPUT_DIR:-/Volumes/zwl/orca-custom}
-MIN_SYSTEM_FREE_KIB=$((2 * 1024 * 1024))
+MIN_SYSTEM_FREE_KIB=$((15 * 1024 * 1024))
+# The default stable rustc can be too old for the helpers' crates; a pinned toolchain is installed beside it.
+RUST_TOOLCHAIN=${ORCA_CUSTOM_RUST_TOOLCHAIN:-1.100.1}
 
 die() { echo "rebuild-orca-custom: $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
@@ -32,7 +34,7 @@ check_system_disk() {
   local free
   free=$(df -k / | awk 'NR==2 {print $4}')
   if (( free < MIN_SYSTEM_FREE_KIB )); then
-    die "system disk has $((free / 1024)) MiB free (< 2 GiB); stopping before $1"
+    die "system disk has $((free / 1024)) MiB free (< 15 GiB); stopping before $1"
   fi
 }
 
@@ -49,10 +51,6 @@ for arg in "$@"; do
 done
 [[ -n $TAG ]] || die "usage: $0 <tag|latest> [--push] [--skip-build]"
 
-if [[ ! -d $BUILD_ROOT ]]; then
-  step "attach build image $IMAGE"
-  hdiutil attach -nobrowse "$IMAGE" >/dev/null
-fi
 [[ -d $WORKTREE/.git || -f $WORKTREE/.git ]] || die "no worktree at $WORKTREE (git worktree add $WORKTREE $BRANCH)"
 cd "$WORKTREE"
 [[ -z $(git status --porcelain --untracked-files=no) ]] || die "worktree $WORKTREE has uncommitted changes"
@@ -62,10 +60,12 @@ export ELECTRON_CACHE=$BUILD_ROOT/cache/electron
 export electron_config_cache=$BUILD_ROOT/cache/electron
 export ELECTRON_BUILDER_CACHE=$BUILD_ROOT/cache/electron-builder
 export npm_config_cache=$BUILD_ROOT/cache/npm
-export XDG_CACHE_HOME=$BUILD_ROOT/cache/xdg
-export CARGO_HOME=$BUILD_ROOT/cargo-home
 export PATH="$HOME/.cargo/bin:$PATH"
-mkdir -p "$TMPDIR" "$ELECTRON_CACHE" "$ELECTRON_BUILDER_CACHE" "$npm_config_cache" "$XDG_CACHE_HOME" "$CARGO_HOME"
+export RUSTUP_TOOLCHAIN=$RUST_TOOLCHAIN
+export CARGO_BUILD_JOBS=2 MAKEFLAGS=-j2 JOBS=2 npm_config_jobs=2
+# @electron/get only honors the shell proxy through global-agent.
+export ELECTRON_GET_USE_PROXY=1 GLOBAL_AGENT_HTTPS_PROXY=${HTTPS_PROXY:-${https_proxy:-}}
+mkdir -p "$TMPDIR" "$ELECTRON_CACHE" "$ELECTRON_BUILDER_CACHE" "$npm_config_cache"
 # Outer Orca sessions leak ORCA_* into child builds and change their behavior.
 while IFS= read -r name; do unset "$name"; done < <(env | grep -oE '^(ORCA_[A-Z0-9_]+|CLAUDE_CODE_SESSION[A-Z0-9_]*|CODEX_THREAD_ID)=' | tr -d '=')
 
@@ -118,35 +118,38 @@ echo "$BRANCH: $OLD -> $NEW"
 
 [[ $SKIP_BUILD == 1 ]] && exit 0
 
+# Background QoS (taskpolicy -b) stalls vitest's bun child, so heavy steps run at utility QoS.
+low() { nice -n 19 taskpolicy -c utility "$@"; }
+
 check_system_disk "install"
 step "install dependencies"
-pnpm install --frozen-lockfile --store-dir "$BUILD_ROOT/pnpm-store"
+low pnpm install --frozen-lockfile --prefer-offline --child-concurrency=2
+low pnpm -C mobile install --frozen-lockfile --prefer-offline --child-concurrency=2
+rustup toolchain list | grep -q "^$RUST_TOOLCHAIN" || rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
 
 check_system_disk "build"
-step "typecheck, build renderer/main, native helpers"
-pnpm run build
-pnpm run build:cli
-pnpm run ensure:electron-runtime
+step "typecheck and build"
+low pnpm run typecheck
+low pnpm run build:desktop:assets
+low pnpm run build:native
 
 check_system_disk "package"
-step "package Orca Custom.app (arm64, unpacked)"
+step "package Orca Custom.app (arm64, unpacked, ad-hoc signed)"
 VERSION=$(node -p "require('./package.json').version")
 COMMIT=$(git rev-parse --short=12 HEAD)
-ORCA_BUILD_COMMIT=$COMMIT ORCA_LOCAL_BUILD_VERSION="$VERSION-custom.$COMMIT" CSC_IDENTITY_AUTO_DISCOVERY=false \
-  pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dir --arm64
+rm -rf "$WORKTREE/dist/mac-arm64"
+ORCA_BUILD_COMMIT=$COMMIT ORCA_LOCAL_BUILD_VERSION="$VERSION-custom.$COMMIT" \
+  low node_modules/.bin/electron-builder --config config/electron-builder.config.cjs --mac dir --arm64 -c.mac.identity=-
 APP="$WORKTREE/dist/mac-arm64/Orca Custom.app"
 [[ -d $APP ]] || die "missing $APP"
-if ! codesign --verify --strict "$APP" 2>/dev/null; then
-  codesign --force --sign - --entitlements resources/build/entitlements.mac.plist "$APP"
-fi
-codesign --verify --strict "$APP"
+codesign --verify --deep --strict "$APP"
 
 step "publish to $OUTPUT_DIR"
 mkdir -p "$OUTPUT_DIR"
-rm -f "$OUTPUT_DIR/Orca Custom.zip"
-ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUTPUT_DIR/Orca Custom.zip"
-echo "app: $APP"
-echo "zip: $OUTPUT_DIR/Orca Custom.zip"
+rm -rf "$OUTPUT_DIR/Orca Custom.app"
+ditto "$APP" "$OUTPUT_DIR/Orca Custom.app"
+codesign --verify --deep --strict "$OUTPUT_DIR/Orca Custom.app"
+echo "app: $OUTPUT_DIR/Orca Custom.app"
 
 if [[ $PUSH == 1 ]]; then
   step "push $BRANCH"
