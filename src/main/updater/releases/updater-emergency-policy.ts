@@ -9,6 +9,7 @@ import {
   type ReleaseAssetPolicySpec
 } from '../../remote-policies/release-asset-policy-live-update'
 import { getMainHttpClient } from '../../network/http-client'
+import { isSelfUpdatingBuild } from '../self-update-build'
 
 const emergencyUpdatePolicySchema = lazyZodSchema(() =>
   z.object({
@@ -64,7 +65,7 @@ export function watchEmergencyUpdateFloor(onChanged: () => void): (governed: boo
   const updater = new ReleaseAssetPolicyLiveUpdater(EMERGENCY_UPDATE_POLICY, {
     userDataPath,
     appVersion,
-    isPackaged: environment.isPackaged(),
+    isPackaged: isSelfUpdatingBuild(),
     fetch: (url, init) => getMainHttpClient().fetch(url, init),
     onFetched: apply
   })
