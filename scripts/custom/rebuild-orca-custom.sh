@@ -19,7 +19,6 @@ PRS=(
 
 BRANCH=${ORCA_CUSTOM_BRANCH:-custom/orca-custom}
 IDENTITY_SUBJECT='custom: Orca Custom identity'
-SCRIPT_SUBJECT='custom: add Orca Custom rebuild script'
 IMAGE=${ORCA_CUSTOM_IMAGE:-/Volumes/zwl/orca-custom/build.sparseimage}
 BUILD_ROOT=${ORCA_CUSTOM_BUILD_ROOT:-/Volumes/orca-custom-build}
 WORKTREE=${ORCA_CUSTOM_WORKTREE:-$BUILD_ROOT/orca}
@@ -83,9 +82,7 @@ done
 
 OLD=$(git rev-parse "refs/heads/$BRANCH")
 IDENTITY=$(git log "$OLD" --format=%H --grep="^$IDENTITY_SUBJECT\$" -1)
-SCRIPT=$(git log "$OLD" --format=%H --grep="^$SCRIPT_SUBJECT\$" -1)
 [[ -n $IDENTITY ]] || die "no '$IDENTITY_SUBJECT' commit on $BRANCH"
-[[ -n $SCRIPT ]] || die "no '$SCRIPT_SUBJECT' commit on $BRANCH"
 echo "base $TAG, previous $BRANCH $OLD"
 
 step "assemble on $TAG"
@@ -109,13 +106,12 @@ for pr in "${PRS[@]}"; do
     fi
   fi
 done
-for commit in "$IDENTITY" "$SCRIPT"; do
-  if ! git cherry-pick "$commit" >/dev/null; then
-    git cherry-pick --abort
-    git checkout --quiet "$BRANCH"
-    die "cherry-pick of $(git log -1 --format=%s "$commit") conflicts; nothing was changed on $BRANCH"
-  fi
-done
+# The identity commit and every local commit after it (this script included) ride on top of the merges.
+if ! git cherry-pick "$IDENTITY^..$OLD" >/dev/null; then
+  git cherry-pick --abort
+  git checkout --quiet "$BRANCH"
+  die "replaying the local commits $IDENTITY^..$OLD conflicts; nothing was changed on $BRANCH"
+fi
 NEW=$(git rev-parse HEAD)
 git checkout --quiet -B "$BRANCH" "$NEW"
 echo "$BRANCH: $OLD -> $NEW"
