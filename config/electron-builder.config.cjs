@@ -346,7 +346,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 module.exports = {
   appId,
   productName: 'Orca Custom',
-  // Leave orca:// with the official app so links keep opening there.
+  // Never claim orca://: Launch Services would open this build on the official profile while the official app is in use.
   protocols: [{ name: 'Orca Custom', schemes: ['orca-custom'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
@@ -355,8 +355,7 @@ module.exports = {
   // Re-enable once Windows signing moves to Azure Artifact Signing.
   // electron-builder only accepts disableAsarIntegrity at top level, so scope it to Windows builds.
   ...(isWindowsBuild ? { disableAsarIntegrity: true } : {}),
-  // Electron derives userData from the packaged name: ~/Library/Application Support/orca-custom.
-  extraMetadata: { ...extraMetadata, name: 'orca-custom' },
+  ...(Object.keys(extraMetadata).length > 0 ? { extraMetadata } : {}),
   directories: {
     buildResources: 'resources/build'
   },
