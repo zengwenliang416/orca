@@ -22,6 +22,7 @@ import {
   preparePluginAppearanceColors,
   type PreparedPluginAppearance
 } from './plugin-appearance-colors'
+import { prepareOwnThemeSelection } from './plugin-appearance-own-theme-selection'
 
 export type PluginAppearanceSettingsStore = {
   getSettings(): GlobalSettings
@@ -61,6 +62,7 @@ export class PluginAppearanceService {
       approved: (pluginKey: string) => ValidDiscoveredPlugin | null
       changed: () => void
       warn: (pluginKey: string, message: string) => void
+      installedAppThemes: () => readonly PluginThemeRegistration[]
     }
   ) {}
 
@@ -173,6 +175,29 @@ export class PluginAppearanceService {
       mode: prepared.app.base,
       delivery: 'published'
     }
+  }
+
+  /** Selects the caller's own installed app themes in the named slots; mode and terminal stay. */
+  selectTheme(
+    pluginKey: string,
+    input: PluginHostParams<'appearance.selectTheme'>,
+    scope: PluginHostCallScope
+  ): PluginHostResult<'appearance.selectTheme'> {
+    assertActive(scope)
+    const patch = prepareOwnThemeSelection(pluginKey, input, this.options.installedAppThemes())
+    this.options.settings.updateSettings(patch)
+    this.fingerprint = null
+    return { light: input.light ?? null, dark: input.dark ?? null, delivery: 'selected' }
+  }
+
+  /** Writes Background Opacity, the setting Settings › Terminal › Window edits. */
+  setBackgroundOpacity(
+    input: PluginHostParams<'appearance.setBackgroundOpacity'>,
+    scope: PluginHostCallScope
+  ): PluginHostResult<'appearance.setBackgroundOpacity'> {
+    assertActive(scope)
+    this.options.settings.updateSettings({ terminalBackgroundOpacity: input.opacity })
+    return { opacity: input.opacity, delivery: 'set' }
   }
 
   /** Reloads persisted snapshots at startup and drops owners that are no longer installed. */

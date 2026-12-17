@@ -16,6 +16,7 @@ export function createPluginAppearanceService(
     settings,
     approved: (key) => plugins()?.findApprovedPlugin(key, true) ?? null,
     changed: () => plugins()?.notifyAppearanceChanged(),
-    warn: (key, message) => plugins()?.captureLog(key)('warn', message)
+    warn: (key, message) => plugins()?.captureLog(key)('warn', message),
+    installedAppThemes: () => plugins()?.contentPacks.themes.staticList() ?? []
   })
 }
