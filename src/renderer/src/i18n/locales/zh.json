@@ -6193,7 +6193,8 @@
             "6d0a8cd179": "显示宠物",
             "1fbc51cc77": "隐藏宠物",
             "petFallbackLabel": "宠物",
-            "petHiddenLabel": "{{pet}} 已隐藏"
+            "petHiddenLabel": "{{pet}} 已隐藏",
+            "perchOnChatBox": "趴在输入框上"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "未检测到外部端口",
