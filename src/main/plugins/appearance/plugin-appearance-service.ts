@@ -12,8 +12,7 @@ import type {
   PluginHostResult
 } from '../../../shared/plugins/workers/plugin-host-api'
 import type { DiscoveredPlugin, ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
-import { getPluginsDataDir, isInvalidDiscoveredPlugin } from '../discovery/plugin-discovery'
-import type { PluginService } from '../plugin-service'
+import { isInvalidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { pluginDataDir } from '../storage/plugin-storage-store'
 import {
   PluginHostCallError,
@@ -267,19 +266,4 @@ export class PluginAppearanceService {
   private persist(pluginKey: string, state: Snapshot): void {
     writeSecureFile(this.file(pluginKey), JSON.stringify(state))
   }
-}
-
-/** Wires the appearance service to the desktop settings store and plugin approvals. */
-export function createPluginAppearanceService(
-  settings: PluginAppearanceSettingsStore,
-  userDataPath: string,
-  plugins: () => PluginService | null
-): PluginAppearanceService {
-  return new PluginAppearanceService({
-    pluginsDataDir: getPluginsDataDir(userDataPath),
-    settings,
-    approved: (key) => plugins()?.findApprovedPlugin(key, true) ?? null,
-    changed: () => plugins()?.notifyAppearanceChanged(),
-    warn: (key, message) => plugins()?.captureLog(key)('warn', message)
-  })
 }
