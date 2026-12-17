@@ -19,6 +19,9 @@ PRS=(
   49837 # keep plugin panel tabs on a bot group's page
   44525 # Fleet view
 )
+# 61812 rides as a local merge (Answer bot items from plugins, yhdhaidong); re-merge by hand to update.
+# It sits above the identity commit because our pushed phase A commits conflict with it; listing it here
+# would merge it below them and the replay would stop.
 
 BRANCH=${ORCA_CUSTOM_BRANCH:-custom/orca-custom}
 IDENTITY_SUBJECT='custom: Orca Custom identity'
@@ -202,7 +205,18 @@ for pr in "${PRS[@]}"; do
   fi
 done
 # The identity commit and every local commit after it (this script included) ride on top of the merges.
-if ! git cherry-pick "$IDENTITY^..$OLD" >/dev/null; then
+# One first-parent commit at a time: a merge on that line (a PR carried as a local merge) replays as its change
+# against its first parent; -m is given to merge commits only.
+replay_failed=0
+for commit in $(git rev-list --reverse --first-parent "$IDENTITY^..$OLD"); do
+  if [[ $(git rev-list --parents -n 1 "$commit" | wc -w) -gt 2 ]]; then
+    git cherry-pick -m 1 "$commit" >/dev/null || replay_failed=1
+  else
+    git cherry-pick "$commit" >/dev/null || replay_failed=1
+  fi
+  [[ $replay_failed == 0 ]] || break
+done
+if [[ $replay_failed == 1 ]]; then
   git cherry-pick --abort
   git checkout --quiet "$BRANCH"
   die "replaying the local commits $IDENTITY^..$OLD conflicts; nothing was changed on $BRANCH"
