@@ -282,7 +282,14 @@ export function AppWorkspaceShell(props: {
                       </Suspense>
                     </TerminalWorkbenchContainer>
                   ) : null}
-                  <Suspense fallback={null}>
+                  <Suspense
+                    fallback={
+                      // Why: a theme background shows through the page column until a lazy page paints.
+                      layout.activeView === 'terminal' ? null : (
+                        <div className="min-h-0 flex-1 bg-background" />
+                      )
+                    }
+                  >
                     <RecoverableRenderErrorBoundary
                       boundaryId={`page.${layout.activeView}`}
                       surface="page"
