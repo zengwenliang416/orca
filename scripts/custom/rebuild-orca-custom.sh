@@ -71,6 +71,11 @@ registered_copies() {
 
 # Build copies would otherwise show in Launchpad and Spotlight next to the installed app.
 unregister_build_copy() {
+  # lsregister -u fails (-10814) for a path it never registered, which is normal for a fresh copy.
+  if ! registered_copies | grep -qxF "$1"; then
+    echo "not registered with Launch Services: $1"
+    return
+  fi
   "$LSREGISTER" -u "$1"
   if registered_copies | grep -qxF "$1"; then
     die "Launch Services still lists $1 after lsregister -u"
