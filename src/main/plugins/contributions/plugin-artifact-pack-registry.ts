@@ -34,6 +34,11 @@ export class PluginArtifactPackRegistry<Contribution, Entry> {
     return this.options.overlay?.(this.entries) ?? this.entries
   }
 
+  /** Installed contributions only, without runtime overlays. */
+  staticList(): readonly Entry[] {
+    return this.entries
+  }
+
   error(pluginKey: string): string | null {
     return this.errors.get(pluginKey) ?? null
   }

@@ -66,6 +66,14 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
     hostId: params.hostId ?? 'local',
     hidden: params.hidden
   }),
+  // No plugin themes are installed, so Orca refuses every id; configure a result to model one.
+  'appearance.selectTheme': () => {
+    throw hostError('invalid_params', 'not an app theme this plugin contributes')
+  },
+  'appearance.setBackgroundOpacity': (params: { opacity: number }) => ({
+    opacity: params.opacity,
+    delivery: 'set'
+  }),
   'terminal.list': { terminals: [], truncated: false },
   'terminal.focus': { focused: true },
   'terminal.close': { closed: true },
