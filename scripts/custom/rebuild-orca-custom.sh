@@ -135,10 +135,11 @@ low pnpm run build:native
 
 check_system_disk "package"
 step "package Orca Custom.app (arm64, unpacked, ad-hoc signed)"
-VERSION=$(node -p "require('./package.json').version")
 COMMIT=$(git rev-parse --short=12 HEAD)
 rm -rf "$WORKTREE/dist/mac-arm64"
-ORCA_BUILD_COMMIT=$COMMIT ORCA_LOCAL_BUILD_VERSION="$VERSION-custom.$COMMIT" \
+# Ship the release's own version: a "-custom" prerelease suffix would sort below that release in daemon,
+# orcad and update-policy comparisons. The commit stays visible through ORCA_BUILD_COMMIT.
+ORCA_BUILD_COMMIT=$COMMIT \
   low node_modules/.bin/electron-builder --config config/electron-builder.config.cjs --mac dir --arm64 -c.mac.identity=-
 APP="$WORKTREE/dist/mac-arm64/Orca Custom.app"
 [[ -d $APP ]] || die "missing $APP"
