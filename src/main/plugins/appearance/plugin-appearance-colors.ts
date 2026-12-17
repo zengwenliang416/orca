@@ -13,6 +13,21 @@ import {
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
 export type PluginAppearanceColors = { app: string; terminal: string }
+
+/** Settings that make up the desktop appearance selection; a change to any invalidates a read revision. */
+export const PLUGIN_APPEARANCE_SELECTION_SETTINGS: ReadonlySet<string> = new Set([
+  'theme',
+  'pluginAppThemeDark',
+  'pluginAppThemeLight',
+  'editorThemeDark',
+  'editorThemeLight',
+  'terminalThemeDark',
+  'terminalThemeLight',
+  'terminalUseSeparateLightTheme',
+  'terminalPluginPalettes',
+  'terminalColorOverrides',
+  'terminalColorOverridesLight'
+])
 export type PreparedPluginAppearance = {
   app: PluginThemeRegistration
   terminal: PluginTerminalThemeRegistration

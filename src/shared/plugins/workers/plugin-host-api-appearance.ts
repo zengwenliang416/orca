@@ -61,6 +61,25 @@ export const PLUGIN_APPEARANCE_API = {
       delivery: z.literal('published')
     })
   }),
+  'appearance.applyKeepingBackground': spec({
+    summary:
+      'Same params and checks as `appearance.apply`, and the app theme it publishes keeps the background image or video of the installed theme selected in that mode until now (applying again keeps the same one). `backgroundFrom` names that theme, or is null when none was selected. `app` may not set a background itself.',
+    since: 11,
+    scope: 'desktop',
+    capability: 'appearance:write',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: pluginAppearanceApplyParams,
+    result: lazyZodSchema(() =>
+      z.strictObject({
+        revision,
+        themeId: z.templateLiteral(['plugin:', z.string()]),
+        mode: z.enum(['dark', 'light']),
+        delivery: z.literal('published'),
+        backgroundFrom: installedThemeId.nullable()
+      })
+    )
+  }),
   'appearance.selectTheme': spec({
     summary:
       "Selects app themes this plugin contributes (`contributes.themes`) for light mode, dark mode or both, as the Settings picker does, with their backgrounds. Ids are `plugin:<this plugin's key>/<theme id>`; a theme of another plugin, a runtime theme from `appearance.apply`, or a theme whose mode differs from its slot is refused with `invalid_params`. Leaves the light/dark mode and terminal colors as they are. Returns the ids it selected, null for a slot it left alone; selection, not renderer acknowledgement.",

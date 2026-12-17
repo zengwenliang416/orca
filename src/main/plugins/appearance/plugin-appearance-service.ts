@@ -1,8 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { writeSecureFile } from '../../../shared/secure-storage/secure-file'
 import type { PluginThemeRegistration } from '../../../shared/plugins/artifacts/plugin-theme-artifact'
@@ -19,28 +17,25 @@ import {
   type PluginHostCallScope
 } from '../workers/host-api/plugin-host-call-scope'
 import {
+  PLUGIN_APPEARANCE_SELECTION_SETTINGS,
   preparePluginAppearanceColors,
   type PreparedPluginAppearance
 } from './plugin-appearance-colors'
 import { prepareOwnThemeSelection } from './plugin-appearance-own-theme-selection'
+import { keptBackgroundSource, withKeptBackground } from './plugin-appearance-kept-background'
+import {
+  pluginAppearanceSnapshotSchema,
+  type PluginAppearanceSnapshot
+} from './plugin-appearance-snapshot'
 
 export type PluginAppearanceSettingsStore = {
   getSettings(): GlobalSettings
   updateSettings(updates: Partial<GlobalSettings>): void
 }
 
-const colors = lazyZodSchema(() =>
-  z.strictObject({ app: z.string().max(16384), terminal: z.string().max(16384) })
-)
-const snapshot = lazyZodSchema(() =>
-  z.strictObject({
-    schemaVersion: z.literal(1),
-    dark: colors.optional(),
-    light: colors.optional()
-  })
-)
-type Snapshot = z.infer<typeof snapshot>
-type OwnerState = { snapshot: Snapshot; themes: PreparedPluginAppearance[] }
+type Snapshot = PluginAppearanceSnapshot
+type OwnedTheme = PreparedPluginAppearance & { backgroundFrom?: string }
+type OwnerState = { snapshot: Snapshot; themes: OwnedTheme[] }
 
 function assertActive(scope: PluginHostCallScope): void {
   scope.assertActive()
@@ -95,23 +90,7 @@ export class PluginAppearanceService {
 
   /** Invalidates the revision when the user or another writer changes the selection. */
   settingsChanged(updates: Partial<GlobalSettings>): void {
-    if (
-      Object.keys(updates).some((key) =>
-        [
-          'theme',
-          'pluginAppThemeDark',
-          'pluginAppThemeLight',
-          'editorThemeDark',
-          'editorThemeLight',
-          'terminalThemeDark',
-          'terminalThemeLight',
-          'terminalUseSeparateLightTheme',
-          'terminalPluginPalettes',
-          'terminalColorOverrides',
-          'terminalColorOverridesLight'
-        ].includes(key)
-      )
-    ) {
+    if (Object.keys(updates).some((key) => PLUGIN_APPEARANCE_SELECTION_SETTINGS.has(key))) {
       this.fingerprint = null
       this.revision = randomBytes(32).toString('hex')
     }
@@ -123,6 +102,25 @@ export class PluginAppearanceService {
     input: PluginHostParams<'appearance.apply'>,
     scope: PluginHostCallScope
   ): PluginHostResult<'appearance.apply'> {
+    const { backgroundFrom: _kept, ...result } = this.publish(pluginKey, input, scope, false)
+    return result
+  }
+
+  /** As `apply`, but the runtime theme keeps the background of the theme it replaces. */
+  applyKeepingBackground(
+    pluginKey: string,
+    input: PluginHostParams<'appearance.applyKeepingBackground'>,
+    scope: PluginHostCallScope
+  ): PluginHostResult<'appearance.applyKeepingBackground'> {
+    return this.publish(pluginKey, input, scope, true)
+  }
+
+  private publish(
+    pluginKey: string,
+    input: PluginHostParams<'appearance.apply'>,
+    scope: PluginHostCallScope,
+    keepBackground: boolean
+  ): PluginHostResult<'appearance.applyKeepingBackground'> {
     assertActive(scope)
     const plugin = this.options.approved(pluginKey)
     if (!plugin) {
@@ -134,16 +132,25 @@ export class PluginAppearanceService {
         'appearance changed; read a new revision before applying'
       )
     }
-    const prepared = preparePluginAppearanceColors(
-      pluginKey,
-      plugin.manifest.name,
-      input,
-      this.options.settings.getSettings()
-    )
+    const current = this.options.settings.getSettings()
+    const prepared = preparePluginAppearanceColors(pluginKey, plugin.manifest.name, input, current)
     const previous = this.owners.get(pluginKey)
+    const base = prepared.app.base
+    const backgroundFrom = keepBackground
+      ? keptBackgroundSource({
+          pluginKey,
+          base,
+          settings: current,
+          previous: previous?.snapshot[base]?.backgroundFrom
+        })
+      : undefined
     const next: Snapshot = {
       ...(previous?.snapshot ?? { schemaVersion: 1 }),
-      [prepared.app.base]: { app: input.app, terminal: input.terminal }
+      [base]: {
+        app: input.app,
+        terminal: input.terminal,
+        ...(backgroundFrom && { backgroundFrom })
+      }
     }
     const staged = this.prepare(plugin, next)
     assertActive(scope)
@@ -173,7 +180,8 @@ export class PluginAppearanceService {
       revision: this.read().revision,
       themeId: prepared.app.id,
       mode: prepared.app.base,
-      delivery: 'published'
+      delivery: 'published',
+      backgroundFrom: backgroundFrom ?? null
     }
   }
 
@@ -221,7 +229,10 @@ export class PluginAppearanceService {
         }
         this.owners.set(
           plugin.pluginKey,
-          this.prepare(plugin, snapshot.parse(JSON.parse(readFileSync(file, 'utf8'))))
+          this.prepare(
+            plugin,
+            pluginAppearanceSnapshotSchema.parse(JSON.parse(readFileSync(file, 'utf8')))
+          )
         )
       } catch (error) {
         this.options.warn(plugin.pluginKey, error instanceof Error ? error.message : String(error))
@@ -240,7 +251,7 @@ export class PluginAppearanceService {
   ): readonly PluginThemeRegistration[] =>
     this.overlay(
       entries,
-      this.active().map((theme) => theme.app)
+      this.active().map((theme) => withKeptBackground(theme.app, theme.backgroundFrom, entries))
     )
 
   /** Terminal themes owned by approved plugins; mirrors the app overlay contract. */
@@ -252,7 +263,7 @@ export class PluginAppearanceService {
       this.active().map((theme) => theme.terminal)
     )
 
-  private active(): PreparedPluginAppearance[] {
+  private active(): OwnedTheme[] {
     return [...this.owners].flatMap(([key, owner]) =>
       this.options.approved(key) ? owner.themes : []
     )
@@ -272,12 +283,15 @@ export class PluginAppearanceService {
       themes: [state.dark, state.light].flatMap((entry) =>
         entry
           ? [
-              preparePluginAppearanceColors(
-                plugin.pluginKey,
-                plugin.manifest.name,
-                entry,
-                this.options.settings.getSettings()
-              )
+              {
+                ...preparePluginAppearanceColors(
+                  plugin.pluginKey,
+                  plugin.manifest.name,
+                  entry,
+                  this.options.settings.getSettings()
+                ),
+                backgroundFrom: entry.backgroundFrom
+              }
             ]
           : []
       )

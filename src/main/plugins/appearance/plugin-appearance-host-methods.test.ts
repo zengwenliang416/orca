@@ -107,54 +107,132 @@ it(
   60_000
 )
 
-it("selects only the caller's own installed app themes, each in its own mode", async () => {
-  const host = await startHost()
-  expect(pluginHostMethodsFor('worker')).toContain('appearance.selectTheme')
-  const theme = (base: string) =>
-    JSON.stringify({ base, tokens: { '--background': '#101218', '--foreground': '#eeeeee' } })
-  const themes = {
-    themes: [
-      { id: 'night', title: 'Night', path: 'night.json' },
-      { id: 'day', title: 'Day', path: 'day.json' }
-    ]
-  }
-  const files = { 'night.json': theme('dark'), 'day.json': theme('light') }
-  await host.install('other', ['storage:own'], themes, files)
-  const owner = await host.install('owner', ['appearance:write'], themes, files)
-  const select = (params: unknown) => host.call(owner, 'appearance.selectTheme', params)
-  const refused = { ok: false, code: 'invalid_params' }
-  const before = host.state.settings
-  for (const params of [
-    {},
-    { dark: 'plugin:samples.other/night' },
-    { dark: 'plugin:samples.owner/missing' },
-    { dark: 'plugin:samples.owner/day' },
-    { light: 'plugin:samples.owner/night' },
-    { dark: 'plugin:samples.owner/runtime-dark' },
-    { dark: 'plugin:samples.owner/night', extra: true }
-  ]) {
-    expect(await select(params)).toMatchObject(refused)
-  }
-  expect(host.state.settings).toBe(before)
-
-  expect(
-    await select({ dark: 'plugin:samples.owner/night', light: 'plugin:samples.owner/day' })
-  ).toMatchObject({
-    ok: true,
-    value: {
-      dark: 'plugin:samples.owner/night',
-      light: 'plugin:samples.owner/day',
-      delivery: 'selected'
+it(
+  "selects only the caller's own installed app themes, each in its own mode",
+  async () => {
+    const host = await startHost()
+    expect(pluginHostMethodsFor('worker')).toContain('appearance.selectTheme')
+    const theme = (base: string) =>
+      JSON.stringify({ base, tokens: { '--background': '#101218', '--foreground': '#eeeeee' } })
+    const themes = {
+      themes: [
+        { id: 'night', title: 'Night', path: 'night.json' },
+        { id: 'day', title: 'Day', path: 'day.json' }
+      ]
     }
-  })
-  expect(host.state.settings).toEqual({
-    ...before,
-    pluginAppThemeDark: 'plugin:samples.owner/night',
-    pluginAppThemeLight: 'plugin:samples.owner/day'
-  })
-  expect(await select({ dark: 'plugin:samples.owner/night' })).toMatchObject({
-    ok: true,
-    value: { dark: 'plugin:samples.owner/night', light: null, delivery: 'selected' }
-  })
-  expect(host.state.settings.pluginAppThemeLight).toBe('plugin:samples.owner/day')
-}, 60_000)
+    const files = { 'night.json': theme('dark'), 'day.json': theme('light') }
+    await host.install('other', ['storage:own'], themes, files)
+    const owner = await host.install('owner', ['appearance:write'], themes, files)
+    const select = (params: unknown) => host.call(owner, 'appearance.selectTheme', params)
+    const refused = { ok: false, code: 'invalid_params' }
+    const before = host.state.settings
+    for (const params of [
+      {},
+      { dark: 'plugin:samples.other/night' },
+      { dark: 'plugin:samples.owner/missing' },
+      { dark: 'plugin:samples.owner/day' },
+      { light: 'plugin:samples.owner/night' },
+      { dark: 'plugin:samples.owner/runtime-dark' },
+      { dark: 'plugin:samples.owner/night', extra: true }
+    ]) {
+      expect(await select(params)).toMatchObject(refused)
+    }
+    expect(host.state.settings).toBe(before)
+
+    expect(
+      await select({ dark: 'plugin:samples.owner/night', light: 'plugin:samples.owner/day' })
+    ).toMatchObject({
+      ok: true,
+      value: {
+        dark: 'plugin:samples.owner/night',
+        light: 'plugin:samples.owner/day',
+        delivery: 'selected'
+      }
+    })
+    expect(host.state.settings).toEqual({
+      ...before,
+      pluginAppThemeDark: 'plugin:samples.owner/night',
+      pluginAppThemeLight: 'plugin:samples.owner/day'
+    })
+    expect(await select({ dark: 'plugin:samples.owner/night' })).toMatchObject({
+      ok: true,
+      value: { dark: 'plugin:samples.owner/night', light: null, delivery: 'selected' }
+    })
+    expect(host.state.settings.pluginAppThemeLight).toBe('plugin:samples.owner/day')
+  },
+  // Why: the first host call lazily imports the whole host-call runtime, which a cold transform cache makes slow.
+  60_000
+)
+
+it(
+  'keeps the selected theme background under runtime colors, and apply still refuses a background',
+  async () => {
+    const host = await startHost()
+    const app = (extra: Record<string, unknown> = {}) =>
+      JSON.stringify({
+        base: 'dark',
+        tokens: { '--background': '#101218', '--foreground': '#eeeeee', '--primary': '#ff8fd8' },
+        ...extra
+      })
+    const terminal = JSON.stringify({
+      schemaVersion: 1,
+      mode: 'dark',
+      terminal: { background: '#101218', foreground: '#eeeeee', red: '#ff7777' }
+    })
+    await host.install(
+      'pack',
+      ['storage:own'],
+      { themes: [{ id: 'night', title: 'Night', path: 'night.json' }] },
+      {
+        'night.json': app({
+          background: { path: 'night.webp', opacity: 0.9 }
+        }),
+        'night.webp': 'x'
+      }
+    )
+    const owner = await host.install('colors', ['appearance:write'])
+    const sourceId = 'plugin:samples.pack/night'
+    const runtimeId = 'plugin:samples.colors/runtime-dark'
+    host.state.settings = { ...host.state.settings, theme: 'dark', pluginAppThemeDark: sourceId }
+    const listed = (id: string) => host.themes().find((theme) => theme.id === id)
+    const sourceBackground = listed(sourceId)?.background
+    expect(sourceBackground?.url).toMatch(/^orca-plugin-image:/)
+    const publish = (method: string, appArtifact = app()) =>
+      host.call(owner, method, {
+        expectedRevision: host.appearance.read().revision,
+        app: appArtifact,
+        terminal
+      })
+
+    const refused = {
+      ok: false,
+      code: 'invalid_params',
+      error: 'runtime backgrounds are not supported'
+    }
+    const withBackground = app({ background: { path: 'night.webp' } })
+    const before = host.state.settings
+    expect(await publish('appearance.apply', withBackground)).toMatchObject(refused)
+    expect(await publish('appearance.applyKeepingBackground', withBackground)).toMatchObject(
+      refused
+    )
+    expect(host.state.settings).toBe(before)
+
+    for (let round = 0; round < 2; round++) {
+      expect(await publish('appearance.applyKeepingBackground')).toMatchObject({
+        ok: true,
+        value: { themeId: runtimeId, mode: 'dark', backgroundFrom: sourceId }
+      })
+      expect(host.state.settings.pluginAppThemeDark).toBe(runtimeId)
+      expect(listed(runtimeId)?.tokens['--primary']).toBe('#ff8fd8')
+      expect(listed(runtimeId)?.background).toEqual(sourceBackground)
+    }
+
+    expect(await publish('appearance.apply')).toMatchObject({
+      ok: true,
+      value: { themeId: runtimeId }
+    })
+    expect(listed(runtimeId)?.background).toBeUndefined()
+  },
+  // Why: the first host call lazily imports the whole host-call runtime, which a cold transform cache makes slow.
+  60_000
+)
