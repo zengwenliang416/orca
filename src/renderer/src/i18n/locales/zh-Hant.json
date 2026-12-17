@@ -7343,7 +7343,8 @@
             "6d0a8cd179": "顯示寵物",
             "1fbc51cc77": "隱藏寵物",
             "petFallbackLabel": "寵物",
-            "petHiddenLabel": "{{pet}} 已隱藏"
+            "petHiddenLabel": "{{pet}} 已隱藏",
+            "perchOnChatBox": "趴在輸入框上"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "未偵測到外部連接埠",
