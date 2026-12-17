@@ -66,6 +66,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   linkStartedWorker: 'uid',
   usageLimitWait: 'uid',
   orcaComment: 'uid',
+  ownerAnswer: 'uid',
   ownerComment: 'uid',
   add: 'add',
   ownerStatus: 'ownerStatus',
