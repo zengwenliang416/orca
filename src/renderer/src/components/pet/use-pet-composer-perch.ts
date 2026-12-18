@@ -48,8 +48,8 @@ export type PetPerchedPointer = {
   overlayRef: (element: HTMLElement | null) => void
   // Attach to the drawn sprite box so the perch stands the sprite, not its overlay square, on the edge.
   spriteRef: (element: HTMLElement | null) => void
-  // Attach to the label row so its overhang counts toward the pet's footprint on the edge.
-  labelRef: (element: HTMLElement | null) => void
+  // Attach to the state badge so any overhang past the sprite counts toward the pet's footprint on the edge.
+  badgeRef: (element: HTMLElement | null) => void
 }
 
 const STANDING: PetTroupePose = { facing: 'right', moving: false, pause: null }
@@ -77,10 +77,10 @@ export function usePetPerchedPointer({
   const perched = perchRect !== null
   const size = perchRect ? petPerchFitSize(perchRect, slot.count, chosenSize) : chosenSize
   const [measuredSprite, spriteRef] = useMeasuredBox()
-  const [label, labelRef] = useMeasuredBox()
+  const [badge, badgeRef] = useMeasuredBox()
   const [overlay, overlayRef] = useState<HTMLElement | null>(null)
   const sprite = measuredSprite ?? { width: size, height: size }
-  const reach = Math.max(0, ((label?.width ?? 0) - sprite.width) / 2)
+  const reach = Math.max(0, ((badge?.width ?? 0) - sprite.width) / 2)
   const [pose, setPose] = useState<PetTroupePose>(STANDING)
   const offsetX = slot.index * chosenSize
   const floating = { x: Math.max(0, dropped.position.x - offsetX), y: dropped.position.y }
@@ -153,6 +153,6 @@ export function usePetPerchedPointer({
     perched,
     overlayRef,
     spriteRef,
-    labelRef
+    badgeRef
   }
 }

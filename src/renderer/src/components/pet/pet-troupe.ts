@@ -13,7 +13,7 @@ import { beginLeg, comeToRest, maybeAct, roomToward, setOff, turnRound } from '.
 /** The edge the pets share, in viewport pixels. */
 export type PetTroupeEdge = { left: number; width: number }
 
-/** What a pet brings to the troupe: its drawn width, how far its label or badge sticks out past each side, its gait
+/** What a pet brings to the troupe: its drawn width, how far its state badge sticks out past each side, its gait
  *  (null while it stands still), how busy it is, and whether it hops for lack of direction rows. */
 export type PetTroupeSpec = {
   key: string
