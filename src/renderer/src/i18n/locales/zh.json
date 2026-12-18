@@ -17491,6 +17491,9 @@
             "a84d5677ff": "OpenCode",
             "2528586aa7": "克劳迪诺"
           }
+        },
+        "PetOverlay": {
+          "unknownAgentLabel": "智能体"
         }
       },
       "onboarding": {

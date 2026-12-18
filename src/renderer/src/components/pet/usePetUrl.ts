@@ -25,8 +25,7 @@ export type ResolvedPet =
   | { url: string; ready: boolean; sprite: null; detected: DetectedSpriteCacheEntry }
 
 /** Resolve bundled media synchronously; custom IPC/blob loads temporarily fall back to the bundled default. */
-export function usePetUrl(): ResolvedPet {
-  const petId = useAppStoreKey('petId')
+export function usePetUrl(petId: string): ResolvedPet {
   const customPets = useAppStoreKey('customPets')
   const bundled = isBundledPetId(petId)
   const customMeta = bundled ? null : customPets.find((m) => m.id === petId)

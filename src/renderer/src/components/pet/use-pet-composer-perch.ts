@@ -2,16 +2,21 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { useWindowActive } from '@/lib/window-activity/use-window-active'
-import type { PetAgentBaseAnimation, PetDragAnimation } from './pet-agent-state'
+import type { PetDragAnimation } from './pet-agent-state'
+import type { PetAgentActivity } from './pet-agent-roster'
 import type { PetOverlayPosition } from './usePetOverlayPosition'
 import { usePetPointerInteraction, type PetPointerInteraction } from './usePetPointerInteraction'
 import {
   PET_PERCH_INITIAL_WALK,
   advancePetPerchWalk,
+  petPerchFitSize,
+  petPerchGait,
+  petPerchLane,
   petPerchPosition,
   petPerchTrackWidth,
   petPerchWalkAnimation,
   shouldPetPerchWalk,
+  type PetPerchGait,
   type PetPerchRect,
   type PetPerchWalk,
   type PetSpriteBox
@@ -45,15 +50,15 @@ function newestPerchRect(rects: Readonly<Record<string, PetPerchRect>>): PetPerc
   return Object.values(rects).at(-1) ?? null
 }
 
-// One rAF loop runs only while `walking`; it is the walk's only writer and commits per whole pixel or phase change.
+// One rAF loop runs only while a gait is given; it is the walk's only writer and commits per whole pixel or phase change.
 function usePetPerchWalkLoop(
-  walking: boolean,
+  gait: PetPerchGait | null,
   trackPx: number,
   setWalk: Dispatch<SetStateAction<PetPerchWalk>>
 ): void {
   const walkRef = useRef(PET_PERCH_INITIAL_WALK)
   useEffect(() => {
-    if (!walking) {
+    if (!gait) {
       return
     }
     let raf = 0
@@ -62,7 +67,7 @@ function usePetPerchWalkLoop(
     const tick = (now: number): void => {
       const dt = last === null ? 0 : Math.min(now - last, MAX_FRAME_DT_MS)
       last = now
-      const next = advancePetPerchWalk(walkRef.current, dt, trackPx)
+      const next = advancePetPerchWalk(walkRef.current, dt, trackPx, gait)
       walkRef.current = next
       if (next.target !== committed.target || Math.abs(next.t - committed.t) * trackPx >= 1) {
         committed = next
@@ -75,12 +80,19 @@ function usePetPerchWalkLoop(
       cancelAnimationFrame(raf)
       setWalk(walkRef.current)
     }
-  }, [walking, trackPx, setWalk])
+  }, [gait, trackPx, setWalk])
 }
 
+/** This pet's place among the pets shown together, in roster order. */
+export type PetSlot = { index: number; count: number }
+
 export type PetPerchedPointer = {
-  // The composer edge the pet stands on; null when perching is off or no focused composer is shown.
+  // The composer edge the pets stand on; null when perching is off or no focused composer is shown.
   perchRect: PetPerchRect | null
+  // The overlay size: the chosen size, shrunk while perched so every pet fits on the edge.
+  size: number
+  // Width of this pet's stretch of the edge while perched, so its label stays inside it; null when floating.
+  laneWidth: number | null
   // The running row while walking the edge; null otherwise.
   walkAnimation: PetDragAnimation
   pointer: PetPointerInteraction & { position: { x: number; y: number } }
@@ -88,17 +100,20 @@ export type PetPerchedPointer = {
   spriteRef: (element: HTMLElement | null) => void
 }
 
-/** Places the pet on the focused composer's top edge while perching is on, else at its dropped position; walks it
- *  only while `shouldPetPerchWalk` holds; dragging a perched pet turns perching off and moves the dropped position. */
+/** Places a pet on its own stretch of the focused composer's top edge while perching is on, else beside the others
+ *  at the dropped position; walks it only while `shouldPetPerchWalk` holds; dragging any pet turns perching off and
+ *  moves the shared dropped position. */
 export function usePetPerchedPointer({
-  size,
-  baseAnimation,
+  size: chosenSize,
+  activity,
+  slot,
   dropped,
   documentVisible,
   reducedMotion
 }: {
   size: number
-  baseAnimation: PetAgentBaseAnimation
+  activity: PetAgentActivity
+  slot: PetSlot
   dropped: PetOverlayPosition
   documentVisible: boolean
   reducedMotion: boolean
@@ -106,22 +121,27 @@ export function usePetPerchedPointer({
   const perchOn = useAppStoreKey('petPerchOnComposer')
   const newestRect = useAppStoreKey('petPerchComposerRects', newestPerchRect)
   const perchRect = perchOn ? newestRect : null
+  const size = perchRect ? petPerchFitSize(perchRect, slot.count, chosenSize) : chosenSize
+  const lane = perchRect ? petPerchLane(perchRect, slot.index, slot.count) : null
   const [measuredSprite, spriteRef] = usePetSpriteBox()
   const sprite = measuredSprite ?? { width: size, height: size }
-  const trackPx = perchRect ? petPerchTrackWidth(perchRect, sprite) : 0
+  const trackPx = lane ? petPerchTrackWidth(lane, sprite) : 0
   const [walk, setWalk] = useState(PET_PERCH_INITIAL_WALK)
-  const position = perchRect ? petPerchPosition(perchRect, size, sprite, walk.t) : dropped.position
+  const offsetX = slot.index * chosenSize
+  const position = lane
+    ? petPerchPosition(lane, size, sprite, walk.t)
+    : { x: Math.max(0, dropped.position.x - offsetX), y: dropped.position.y }
   const pointer = usePetPointerInteraction(position, (next) => {
     if (perchRect) {
       appStoreActions.setPetPerchOnComposer(false)
     }
-    dropped.moveTo(next)
+    dropped.moveTo({ x: next.x + offsetX, y: next.y })
   })
   const windowActive = useWindowActive(perchRect !== null)
   const walking =
-    perchRect !== null &&
+    lane !== null &&
     shouldPetPerchWalk({
-      baseAnimation,
+      activity,
       dragging: pointer.dragging,
       hovering: pointer.hovering,
       documentVisible,
@@ -129,9 +149,11 @@ export function usePetPerchedPointer({
       reducedMotion,
       trackPx
     })
-  usePetPerchWalkLoop(walking, trackPx, setWalk)
+  usePetPerchWalkLoop(walking ? petPerchGait(activity) : null, trackPx, setWalk)
   return {
     perchRect,
+    size,
+    laneWidth: lane ? Math.floor(lane.width) : null,
     walkAnimation: walking ? petPerchWalkAnimation(walk) : null,
     pointer: { ...pointer, position },
     spriteRef

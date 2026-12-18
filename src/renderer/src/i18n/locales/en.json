@@ -18579,6 +18579,9 @@
             "a84d5677ff": "OpenCode",
             "2528586aa7": "Claudino"
           }
+        },
+        "PetOverlay": {
+          "unknownAgentLabel": "Agent"
         }
       },
       "onboarding": {
