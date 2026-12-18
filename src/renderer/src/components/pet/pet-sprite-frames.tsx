@@ -11,14 +11,15 @@ export function SpriteFrame({
   url,
   sprite,
   animate,
-  maxSize,
+  scale,
   animationName,
   restartKey
 }: {
   url: string
   sprite: Sprite
   animate: boolean
-  maxSize: number
+  // Source pixels to drawn pixels; fractional scales let any frame size fit the pet's drawn height.
+  scale: number
   animationName: PetAnimationName
   // Include in keyframes identity to restart same-row grabs at frame 0.
   restartKey: number
@@ -33,8 +34,6 @@ export function SpriteFrame({
   const frames = Math.max(1, anim?.frames ?? sprite.columns ?? 1)
   // Key by resolved track/grab generation so actual changes restart, but same-row fallbacks do not.
   const animKeyframesId = `${baseId}-${row}-${frames}-${restartKey}`
-  // Allow fractional scaling so oversized frames fit the overlay.
-  const scale = Math.min(maxSize / sprite.frameWidth, maxSize / sprite.frameHeight)
   const renderedW = sprite.frameWidth * scale
   const renderedH = sprite.frameHeight * scale
   const bgW = sprite.sheetWidth * scale

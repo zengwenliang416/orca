@@ -2,6 +2,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type Dispatch,
   type SetStateAction
@@ -17,6 +18,7 @@ import {
   resolvePetAnimationName
 } from './pet-agent-state'
 import { usePetFootInset } from './pet-foot-inset'
+import { petVisibleFit } from './pet-visible-fit'
 import { PET_UNKNOWN_AGENT_TYPE, petTroupeCast, type PetAgentActivity } from './pet-agent-roster'
 import { usePetAgentRoster } from './use-pet-agent-roster'
 import { petIdsForAgentTypes } from './pet-agent-pairing'
@@ -24,8 +26,10 @@ import {
   PET_MOTION_KEYFRAMES_CSS,
   petActivityBadge,
   petActivityMotion,
-  petStrideMotion
+  petStrideMotion,
+  petTurnKeyframes
 } from './pet-activity-motion'
+import { PET_PERCH_TURN_MS } from './pet-perch-walk'
 import {
   saveStoredPosition,
   usePetOverlayPosition,
@@ -129,17 +133,41 @@ function PetActor({
         }
       : null
   )
-  const drawnHeight = sprite
-    ? Math.min(size / sprite.frameWidth, size / sprite.frameHeight) * sprite.frameHeight
-    : footInset.natural && !detected
-      ? Math.min(
-          footInset.natural.height,
-          size,
-          (size * footInset.natural.height) / footInset.natural.width
+  // Every pet is drawn so its opaque part is `size` tall; its box is that opaque part, so feet stand on the edge,
+  // the badge sits on the head and the troupe lays out what is actually seen.
+  const source = sprite
+    ? { width: sprite.frameWidth, height: sprite.frameHeight }
+    : detected
+      ? null
+      : footInset.natural
+  const fit =
+    source && footInset.natural
+      ? petVisibleFit(
+          source,
+          {
+            top: footInset.topFraction,
+            right: footInset.rightFraction,
+            bottom: footInset.fraction,
+            left: footInset.leftFraction
+          },
+          size
         )
-      : 0
-  const footInsetPx = Math.floor(footInset.fraction * drawnHeight)
-  const headTopPx = Math.floor(footInset.topFraction * drawnHeight)
+      : null
+  // A turn plays on the compositor from the render that flips the facing; no render happens until it is done.
+  const facingRef = useRef<HTMLDivElement>(null)
+  const shownMirrored = useRef(mirrored)
+  useLayoutEffect(() => {
+    if (shownMirrored.current === mirrored) {
+      return
+    }
+    shownMirrored.current = mirrored
+    if (motionAllowed) {
+      facingRef.current?.animate(petTurnKeyframes(mirrored), {
+        duration: PET_PERCH_TURN_MS,
+        easing: 'ease-in-out'
+      })
+    }
+  }, [mirrored, motionAllowed])
   const badge = stride.pause === 'nap' ? 'z' : petActivityBadge(activity)
   // Shown only as the hover tooltip; the pet wears nothing but its state badge.
   const name =
@@ -184,19 +212,14 @@ function PetActor({
             style={{
               // Play state rides in the shorthand: mixing it with a longhand misstyles a changed animation.
               animation: motion ? `${motion} ${motionAnimate ? 'running' : 'paused'}` : 'none',
-              transformOrigin: '50% 100%',
-              // Transparent rows under the feet hang below the box, so the feet stand on the edge.
-              marginBottom: -footInsetPx
+              transformOrigin: '50% 100%'
             }}
           >
             <div
               className="flex"
+              ref={facingRef}
               data-pet-facing={mirrored ? 'left' : 'right'}
-              style={{
-                transform: mirrored ? 'scaleX(-1)' : 'none',
-                // Turning narrows the pet through zero width to its mirror image.
-                transition: motionAllowed ? 'transform 260ms ease-in-out' : 'none'
-              }}
+              style={{ transform: mirrored ? 'scaleX(-1)' : 'none' }}
             >
               <div
                 className="flex"
@@ -207,30 +230,57 @@ function PetActor({
                   transformOrigin: '50% 100%'
                 }}
               >
-                {sprite ? (
-                  // Remount per URL so pet changes cannot inherit the prior animation’s currentTime.
-                  <SpriteFrame
-                    key={url}
-                    url={url}
-                    sprite={sprite}
-                    animate={spriteAnimate}
-                    maxSize={size}
-                    animationName={animationName}
-                    restartKey={dragGeneration}
-                  />
-                ) : detected ? (
-                  <DetectedSpriteFrame detected={detected} animate={spriteAnimate} maxSize={size} />
-                ) : (
-                  // Fit-content parents give max-full no fixed size; cap the image explicitly to preserve clamping bounds.
-                  <img
-                    // An animated image cannot pause, so a still of its first frame stands in while motion is held.
-                    src={spriteAnimate || !footInset.posterUrl ? url : footInset.posterUrl}
-                    alt=""
-                    className="max-h-full max-w-full object-contain"
-                    style={{ maxWidth: size, maxHeight: size }}
-                    draggable={false}
-                  />
-                )}
+                <div
+                  className="flex"
+                  // Transparent margins hang outside, so the box is exactly the drawn opaque part.
+                  style={
+                    fit
+                      ? {
+                          margin: `${-fit.crop.top}px ${-fit.crop.right}px ${-fit.crop.bottom}px ${-fit.crop.left}px`
+                        }
+                      : undefined
+                  }
+                >
+                  {sprite ? (
+                    // Remount per URL so pet changes cannot inherit the prior animation’s currentTime.
+                    <SpriteFrame
+                      key={url}
+                      url={url}
+                      sprite={sprite}
+                      animate={spriteAnimate}
+                      scale={
+                        fit?.scale ?? Math.min(size / sprite.frameWidth, size / sprite.frameHeight)
+                      }
+                      animationName={animationName}
+                      restartKey={dragGeneration}
+                    />
+                  ) : detected ? (
+                    <DetectedSpriteFrame
+                      detected={detected}
+                      animate={spriteAnimate}
+                      maxSize={size}
+                    />
+                  ) : (
+                    // Fit-content parents give max-full no fixed size; cap the image explicitly to preserve clamping bounds.
+                    <img
+                      // An animated image cannot pause, so a still of its first frame stands in while motion is held.
+                      src={spriteAnimate || !footInset.posterUrl ? url : footInset.posterUrl}
+                      alt=""
+                      className="max-h-full max-w-full object-contain"
+                      style={
+                        fit
+                          ? {
+                              width: fit.drawn.width,
+                              height: fit.drawn.height,
+                              maxWidth: 'none',
+                              maxHeight: 'none'
+                            }
+                          : { maxWidth: size, maxHeight: size }
+                      }
+                      draggable={false}
+                    />
+                  )}
+                </div>
               </div>
             </div>
             {hovering && !dragging && name !== null ? (
@@ -239,7 +289,7 @@ function PetActor({
                 data-pet-name
                 className="pointer-events-none absolute left-1/2 z-10 whitespace-nowrap rounded-sm border border-border/60 bg-popover px-1 text-[10px] leading-4 text-popover-foreground shadow-xs"
                 style={{
-                  top: headTopPx - (badge !== null ? 14 : 2),
+                  top: badge !== null ? -14 : -2,
                   transform: 'translate(-50%, -100%)'
                 }}
               >
@@ -252,7 +302,7 @@ function PetActor({
                 ref={badgeRef}
                 data-pet-badge
                 className="pointer-events-none absolute left-1/2 text-[11px] leading-3 font-semibold text-foreground"
-                style={{ top: headTopPx, transform: 'translate(-50%, -100%)' }}
+                style={{ top: 0, transform: 'translate(-50%, -100%)' }}
               >
                 <span
                   className="block"
