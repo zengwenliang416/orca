@@ -216,7 +216,7 @@ the background through (Orca Custom 1.4.312 and later; official Orca ignores the
 - Without a `background`, or without `glass`, nothing changes. An installed theme with an
   out-of-range value reads that value as its default.
 - Runtime colors from `appearance.applyKeepingBackground` keep the replaced theme's glass with its
-  background.
+  background, unless the runtime app theme sets its own `glass`.
 
 ## Terminal themes
 

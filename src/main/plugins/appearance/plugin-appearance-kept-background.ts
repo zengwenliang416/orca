@@ -23,8 +23,9 @@ export function keptBackgroundSource(input: {
   return isInstalledThemeId(selected) ? selected : undefined
 }
 
-/** Lends the source theme's registered background, and its glass, to a runtime theme. Only listed installed
- *  themes of the same mode lend one, so a disabled or removed source leaves no background. */
+/** Lends the source theme's registered background, and its glass unless the runtime theme sets its own, to a
+ *  runtime theme. Only listed installed themes of the same mode lend one, so a disabled or removed source leaves
+ *  no background. */
 export function withKeptBackground(
   theme: PluginThemeRegistration,
   source: string | undefined,
@@ -36,10 +37,11 @@ export function withKeptBackground(
   if (!lender?.background) {
     return theme
   }
+  const glass = theme.glass ?? lender.glass
   return {
     ...theme,
     background: lender.background,
-    ...(lender.glass ? { glass: lender.glass } : {}),
+    ...(glass ? { glass } : {}),
     revision: `${theme.revision}:${lender.revision}`.slice(0, 128)
   }
 }
