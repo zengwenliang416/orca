@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  PET_PERCH_PAUSE_MS,
-  PET_PERCH_WALK_SPEED_PX_PER_S,
   PET_PERCH_MIN_SIZE,
-  advancePetPerchWalk,
   composerStackPerchEdge,
   petPerchFitSize,
-  petPerchGait,
   petPerchLane,
   petPerchPosition,
   petPerchTrackWidth,
-  petPerchWalkAnimation,
   shouldPetPerchWalk,
   type PetPerchWalkGate
 } from './pet-composer-perch'
@@ -83,37 +78,6 @@ describe('composerStackPerchEdge', () => {
   })
 })
 
-const stroll = { speedPxPerS: PET_PERCH_WALK_SPEED_PX_PER_S, pauseMs: PET_PERCH_PAUSE_MS }
-
-describe('advancePetPerchWalk', () => {
-  it('rests, walks to the far end at a fixed speed, then rests again', () => {
-    const track = 280
-    const resting = { t: 1, target: null, pauseLeftMs: PET_PERCH_PAUSE_MS }
-    const stillResting = advancePetPerchWalk(resting, PET_PERCH_PAUSE_MS - 1, track, stroll)
-    expect(stillResting.target).toBeNull()
-
-    const started = advancePetPerchWalk(stillResting, 1, track, stroll)
-    expect(started).toEqual({ t: 1, target: 0, pauseLeftMs: 0 })
-    expect(petPerchWalkAnimation(started)).toBe('running-left')
-
-    const oneSecond = advancePetPerchWalk(started, 1000, track, stroll)
-    expect(oneSecond.t).toBeCloseTo(1 - PET_PERCH_WALK_SPEED_PX_PER_S / track)
-
-    const arrived = advancePetPerchWalk(oneSecond, 60_000, track, stroll)
-    expect(arrived).toEqual({ t: 0, target: null, pauseLeftMs: PET_PERCH_PAUSE_MS })
-    expect(petPerchWalkAnimation(arrived)).toBeNull()
-
-    const turned = advancePetPerchWalk(arrived, PET_PERCH_PAUSE_MS, track, stroll)
-    expect(turned.target).toBe(1)
-    expect(petPerchWalkAnimation(turned)).toBe('running-right')
-  })
-
-  it('does not move on a composer with no room to walk', () => {
-    const walk = { t: 0.5, target: 1, pauseLeftMs: 0 }
-    expect(advancePetPerchWalk(walk, 1000, 0, stroll)).toBe(walk)
-  })
-})
-
 describe('shouldPetPerchWalk', () => {
   const walkable: PetPerchWalkGate = {
     activity: 'idle',
@@ -144,15 +108,6 @@ describe('shouldPetPerchWalk', () => {
     for (const blocker of blockers) {
       expect(shouldPetPerchWalk({ ...walkable, ...blocker })).toBe(false)
     }
-  })
-})
-
-describe('petPerchGait', () => {
-  it('runs faster than it strolls and strolls faster than it thinks', () => {
-    const speed = (a: 'idle' | 'thinking' | 'running') => petPerchGait(a)?.speedPxPerS ?? 0
-    expect(speed('running')).toBeGreaterThan(speed('idle'))
-    expect(speed('idle')).toBeGreaterThan(speed('thinking'))
-    expect(petPerchGait('waiting')).toBeNull()
   })
 })
 

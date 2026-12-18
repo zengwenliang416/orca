@@ -6,7 +6,7 @@ import {
   petToolActs,
   selectPetAgentRoster
 } from './pet-agent-roster'
-import { petActivityAnimation } from './pet-agent-state'
+import { petStrideAnimation } from './pet-agent-state'
 
 const NOW = 10_000
 
@@ -154,16 +154,81 @@ describe('session activity', () => {
   })
 })
 
-describe('petActivityAnimation', () => {
-  it('plays the walking row while moving and each activity pose while still', () => {
-    expect(petActivityAnimation('running', 'running-left')).toBe('running-left')
-    expect(petActivityAnimation('idle', 'running-right')).toBe('running-right')
-    expect(petActivityAnimation('running', null)).toBe('running')
-    expect(petActivityAnimation('thinking', null)).toBe('idle')
-    expect(petActivityAnimation('singing', null)).toBe('idle')
-    expect(petActivityAnimation('waiting', null)).toBe('waiting')
-    expect(petActivityAnimation('review', null)).toBe('jumping')
-    expect(petActivityAnimation('dancing', null)).toBe('waving')
+describe('petStrideAnimation', () => {
+  const plain = new Set<string>()
+  const codexSheet = new Set([
+    'idle',
+    'running',
+    'running-left',
+    'running-right',
+    'waving',
+    'waiting',
+    'jumping'
+  ])
+  const walking = (facing: 'left' | 'right') => ({ facing, moving: true, pause: null, hopMs: null })
+  const standing = (facing: 'left' | 'right') => ({
+    facing,
+    moving: false,
+    pause: null,
+    hopMs: null
+  })
+
+  it('faces the way it walks: directional rows on sheets that have them, a mirror otherwise', () => {
+    expect(petStrideAnimation('idle', walking('left'), codexSheet)).toEqual({
+      row: 'running-left',
+      mirrored: false
+    })
+    expect(petStrideAnimation('idle', walking('right'), codexSheet)).toEqual({
+      row: 'running-right',
+      mirrored: false
+    })
+    expect(petStrideAnimation('running', walking('left'), new Set(['idle', 'running']))).toEqual({
+      row: 'running',
+      mirrored: true
+    })
+    expect(petStrideAnimation('idle', walking('left'), plain)).toEqual({
+      row: 'idle',
+      mirrored: true
+    })
+    expect(petStrideAnimation('idle', walking('right'), plain)).toEqual({
+      row: 'idle',
+      mirrored: false
+    })
+  })
+
+  it('keeps facing while standing and plays each activity pose', () => {
+    expect(petStrideAnimation('waiting', standing('left'), plain)).toEqual({
+      row: 'waiting',
+      mirrored: true
+    })
+    expect(petStrideAnimation('singing', standing('right'), plain).row).toBe('idle')
+    expect(petStrideAnimation('review', standing('right'), plain).row).toBe('jumping')
+    expect(petStrideAnimation('dancing', standing('right'), plain).row).toBe('waving')
+    expect(petStrideAnimation('thinking', standing('right'), plain).row).toBe('idle')
+  })
+
+  it('stretches with the waving row when the sheet has one and glances along a directional row', () => {
+    expect(
+      petStrideAnimation(
+        'idle',
+        { facing: 'right', moving: false, pause: 'stretch', hopMs: null },
+        codexSheet
+      ).row
+    ).toBe('waving')
+    expect(
+      petStrideAnimation(
+        'idle',
+        { facing: 'right', moving: false, pause: 'stretch', hopMs: null },
+        plain
+      ).row
+    ).toBe('idle')
+    expect(
+      petStrideAnimation(
+        'idle',
+        { facing: 'left', moving: false, pause: 'look', hopMs: null },
+        codexSheet
+      )
+    ).toEqual({ row: 'running-left', mirrored: false })
   })
 })
 

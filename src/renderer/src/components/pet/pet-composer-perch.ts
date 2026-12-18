@@ -1,41 +1,11 @@
-import type { PetDragAnimation } from './pet-agent-state'
 import type { PetAgentActivity } from './pet-agent-roster'
+import { petPerchGait } from './pet-perch-walk'
 
 /** A chat composer's top edge in viewport CSS pixels. */
 export type PetPerchRect = { left: number; top: number; width: number }
 
-/** Where the pet is along the edge (0 = left end, 1 = right end), where it is heading, and how long it still rests. */
-export type PetPerchWalk = { t: number; target: number | null; pauseLeftMs: number }
-
-/** How fast a pet crosses its stretch of the composer and how long it rests at each end. */
-export type PetPerchGait = { speedPxPerS: number; pauseMs: number }
-
-export const PET_PERCH_WALK_SPEED_PX_PER_S = 28
-export const PET_PERCH_PAUSE_MS = 2400
-
-const PET_PERCH_GAITS: Record<PetAgentActivity, PetPerchGait | null> = {
-  idle: { speedPxPerS: PET_PERCH_WALK_SPEED_PX_PER_S, pauseMs: PET_PERCH_PAUSE_MS },
-  thinking: { speedPxPerS: 14, pauseMs: 1600 },
-  running: { speedPxPerS: 84, pauseMs: 400 },
-  singing: null,
-  waiting: null,
-  review: null,
-  dancing: null
-}
-
-/** Strolling while idle, a slow walk while thinking, a run while acting; other activities stand still. */
-export function petPerchGait(activity: PetAgentActivity): PetPerchGait | null {
-  return PET_PERCH_GAITS[activity]
-}
-
 /** Smallest a pet shrinks to share a short composer; below this the pets overlap rather than vanish. */
 export const PET_PERCH_MIN_SIZE = 24
-
-export const PET_PERCH_INITIAL_WALK: PetPerchWalk = {
-  t: 1,
-  target: null,
-  pauseLeftMs: PET_PERCH_PAUSE_MS
-}
 
 type ViewportRect = { left: number; top: number; width: number; height: number }
 
@@ -94,43 +64,6 @@ export function petPerchPosition(
     x: spriteLeft - (size - sprite.width),
     y: spriteTop - (size - sprite.height) / 2
   }
-}
-
-/** The end of the edge farther from `t`, so each walk crosses the composer. */
-export function nextPetPerchTarget(t: number): number {
-  return t < 0.5 ? 1 : 0
-}
-
-/** Rests, then walks toward the far end at the gait's speed; a track with no room leaves the walk unchanged. */
-export function advancePetPerchWalk(
-  walk: PetPerchWalk,
-  dtMs: number,
-  trackPx: number,
-  gait: PetPerchGait
-): PetPerchWalk {
-  if (trackPx <= 0) {
-    return walk
-  }
-  if (walk.target === null) {
-    const pauseLeftMs = walk.pauseLeftMs - dtMs
-    return pauseLeftMs > 0
-      ? { ...walk, pauseLeftMs }
-      : { t: walk.t, target: nextPetPerchTarget(walk.t), pauseLeftMs: 0 }
-  }
-  const step = (gait.speedPxPerS * dtMs) / 1000 / trackPx
-  const remaining = walk.target - walk.t
-  if (Math.abs(remaining) <= step) {
-    return { t: walk.target, target: null, pauseLeftMs: gait.pauseMs }
-  }
-  return { ...walk, t: walk.t + Math.sign(remaining) * step }
-}
-
-/** The running row for a walk in progress, or null while resting. */
-export function petPerchWalkAnimation(walk: PetPerchWalk): PetDragAnimation {
-  if (walk.target === null || walk.target === walk.t) {
-    return null
-  }
-  return walk.target > walk.t ? 'running-right' : 'running-left'
 }
 
 export type PetPerchWalkGate = {

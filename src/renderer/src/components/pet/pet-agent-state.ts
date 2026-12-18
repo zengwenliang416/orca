@@ -1,4 +1,5 @@
 import type { PetAgentActivity } from './pet-agent-roster'
+import type { PetFacing, PetPerchPause } from './pet-perch-walk'
 
 /** Sprite rows the overlay plays; Codex-format sheets carry all of them, others fall back to their default row. */
 export type PetAnimationName =
@@ -37,12 +38,37 @@ const ACTIVITY_ROW: Record<PetAgentActivity, PetAnimationName> = {
   dancing: 'waving'
 }
 
-/** The row for an activity: the walking row while the pet crosses the composer, else the activity's own pose. */
-export function petActivityAnimation(
+export type PetStride = {
+  facing: PetFacing
+  moving: boolean
+  pause: PetPerchPause | null
+  /** One hop's length while a pet without direction rows hops along; null otherwise. */
+  hopMs: number | null
+}
+
+/** The sprite row to play and whether to mirror it. A sheet with running-left/right rows shows direction through
+ *  them; any other pet is drawn facing right (or the viewer) and is mirrored to face left. */
+export function petSheetIsDirectional(rows: ReadonlySet<string>): boolean {
+  return rows.has('running-left') && rows.has('running-right')
+}
+
+export function petStrideAnimation(
   activity: PetAgentActivity,
-  walkAnimation: PetDragAnimation
-): PetAnimationName {
-  return walkAnimation ?? ACTIVITY_ROW[activity]
+  stride: PetStride,
+  rows: ReadonlySet<string>
+): { row: PetAnimationName; mirrored: boolean } {
+  const directional = petSheetIsDirectional(rows)
+  const mirrored = !directional && stride.facing === 'left'
+  if (stride.moving || (directional && stride.pause === 'look')) {
+    if (directional) {
+      return { row: `running-${stride.facing}`, mirrored: false }
+    }
+    return { row: rows.has('running') ? 'running' : 'idle', mirrored }
+  }
+  if (stride.pause === 'stretch' && rows.has('waving')) {
+    return { row: 'waving', mirrored }
+  }
+  return { row: ACTIVITY_ROW[activity], mirrored }
 }
 
 export function resolvePetAnimationName(
