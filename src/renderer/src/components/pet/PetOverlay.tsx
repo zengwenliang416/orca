@@ -1,30 +1,41 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
+import { agentHostName } from '../../../../shared/agent-launch/catalog/agent-host-name'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { usePetUrl } from './usePetUrl'
 import type { DetectedSpriteCacheEntry } from './pet-blob-cache'
 import type { CustomPet } from '../../../../shared/pets/pet-types'
-import { useAppStore } from '../../store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { useTranslate } from '@/i18n/use-translate'
 import {
-  createPetBaseAnimationSelector,
+  petActivityAnimation,
   resolvePetAnimationName,
-  type PetAgentBaseAnimation,
   type PetAnimationName
 } from './pet-agent-state'
-import { saveStoredPosition, usePetOverlayPosition } from './usePetOverlayPosition'
+import { PET_UNKNOWN_AGENT_TYPE, type PetAgentActivity } from './pet-agent-roster'
+import { usePetAgentRoster } from './use-pet-agent-roster'
+import { petIdsForAgentTypes } from './pet-agent-pairing'
+import {
+  PET_MOTION_KEYFRAMES_CSS,
+  petActivityBadge,
+  petActivityMotion
+} from './pet-activity-motion'
+import {
+  saveStoredPosition,
+  usePetOverlayPosition,
+  type PetOverlayPosition
+} from './usePetOverlayPosition'
 import { buildSpriteAnimationCss } from './sprite-animation-css'
-import { usePetPerchedPointer } from './use-pet-composer-perch'
+import { usePetPerchedPointer, type PetSlot } from './use-pet-composer-perch'
 
 type Sprite = NonNullable<CustomPet['sprite']>
-
-function usePetBaseAnimation(): PetAgentBaseAnimation {
-  const [selectBaseAnimation] = useState(() =>
-    createPetBaseAnimationSelector(getAgentStatusEpochNow, AGENT_STATUS_STALE_AFTER_MS)
-  )
-  return useAppStore(selectBaseAnimation)
-}
 
 // Step backgrounds across the resolved sprite row; pixelated rendering keeps fractional-scale edges crisp.
 function SpriteFrame({
@@ -203,21 +214,36 @@ function useDocumentVisible(): boolean {
   return visible
 }
 
-// Keep runtime CSS keywords outside translation so locales cannot invalidate animation.
-const PET_BOB_KEYFRAMES_CSS =
-  '@keyframes pet-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }'
-export function PetOverlay(): React.JSX.Element {
-  const documentVisible = useDocumentVisible()
-  const reducedMotion = usePrefersReducedMotion()
-  const { url, sprite, detected } = usePetUrl()
-  const size = useAppStoreKey('petSize')
+type PetActorProps = {
+  // Null for the lone pet shown while no agent kind has a fresh session.
+  agentType: string | null
+  petId: string
+  activity: PetAgentActivity
+  slot: PetSlot
+  dropped: PetOverlayPosition
+  documentVisible: boolean
+  reducedMotion: boolean
+  // Counts this pet's drag in and out, so the dropped position persists only once no pet is being dragged.
+  setDraggingCount: Dispatch<SetStateAction<number>>
+}
 
-  const baseAnimation = usePetBaseAnimation()
-  const dropped = usePetOverlayPosition(size)
-  const { preferredPosition } = dropped
-  const { walkAnimation, pointer, spriteRef } = usePetPerchedPointer({
-    size,
-    baseAnimation,
+function PetActor({
+  agentType,
+  petId,
+  activity,
+  slot,
+  dropped,
+  documentVisible,
+  reducedMotion,
+  setDraggingCount
+}: PetActorProps): React.JSX.Element {
+  const t = useTranslate()
+  const chosenSize = useAppStoreKey('petSize')
+  const { url, sprite, detected } = usePetUrl(petId)
+  const { size, laneWidth, walkAnimation, pointer, spriteRef } = usePetPerchedPointer({
+    size: chosenSize,
+    activity,
+    slot,
     dropped,
     documentVisible,
     reducedMotion
@@ -225,24 +251,38 @@ export function PetOverlay(): React.JSX.Element {
   const { position, dragging, dragAnimation, hovering, dragGeneration, handlers } = pointer
 
   useEffect(() => {
-    if (dragging) {
+    if (!dragging) {
       return
     }
-    saveStoredPosition(preferredPosition)
-  }, [dragging, preferredPosition])
+    setDraggingCount((count) => count + 1)
+    return () => setDraggingCount((count) => count - 1)
+  }, [dragging, setDraggingCount])
 
   const motionAllowed = documentVisible && !reducedMotion
-  // Stationary/vertical grabs pause at frame 0; horizontal drags animate running rows, while bob always pauses.
+  // Stationary/vertical grabs pause at frame 0; horizontal drags animate running rows, while body motion always pauses.
   const spriteAnimate = motionAllowed && (!dragging || dragAnimation !== null)
-  const bobAnimate = motionAllowed && !dragging
-  const animationName =
-    walkAnimation ?? resolvePetAnimationName(baseAnimation, { dragging, dragAnimation, hovering })
+  const motion = petActivityMotion(activity)
+  const motionAnimate = motionAllowed && !dragging
+  const animationName = resolvePetAnimationName(petActivityAnimation(activity, walkAnimation), {
+    dragging,
+    dragAnimation,
+    hovering
+  })
+  const badge = petActivityBadge(activity)
+  const label =
+    agentType === null
+      ? null
+      : agentType === PET_UNKNOWN_AGENT_TYPE
+        ? t('auto.components.pet.PetOverlay.unknownAgentLabel', 'Agent')
+        : agentHostName(agentType)
 
   return (
     // Only the content-fit wrapper takes pointer events so empty overlay space cannot block app chrome.
     <div
       aria-hidden
       className="pointer-events-none fixed z-40"
+      data-pet-agent-type={agentType ?? ''}
+      data-pet-activity={activity}
       style={{
         left: position.x,
         top: position.y,
@@ -254,44 +294,120 @@ export function PetOverlay(): React.JSX.Element {
         <div
           ref={spriteRef}
           {...handlers}
-          className="pointer-events-auto flex h-fit w-fit select-none"
+          className="pointer-events-auto relative flex h-fit w-fit select-none"
           style={{
             cursor: dragging ? 'grabbing' : 'grab',
-            animation: 'pet-bob 1.2s ease-in-out infinite',
-            animationPlayState: bobAnimate ? 'running' : 'paused',
             touchAction: 'none',
             // Keep a minimum grab area while loading would otherwise collapse fit-content dimensions.
             minWidth: 24,
             minHeight: 24
           }}
         >
-          <style>{PET_BOB_KEYFRAMES_CSS}</style>
-          {sprite ? (
-            // Remount per URL so pet changes cannot inherit the prior animation’s currentTime.
-            <SpriteFrame
-              key={url}
-              url={url}
-              sprite={sprite}
-              animate={spriteAnimate}
-              maxSize={size}
-              animationName={animationName}
-              restartKey={dragGeneration}
-            />
-          ) : detected ? (
-            <DetectedSpriteFrame detected={detected} animate={spriteAnimate} maxSize={size} />
-          ) : (
-            // Fit-content parents give max-full no fixed size; cap the image explicitly to preserve clamping bounds.
-            <img
-              src={url}
-              alt=""
-              className="max-h-full max-w-full object-contain"
-              style={{ maxWidth: size, maxHeight: size }}
-              draggable={false}
-            />
-          )}
+          <div
+            className="flex"
+            style={{
+              // Play state rides in the shorthand: mixing it with a longhand misstyles a changed animation.
+              animation: motion ? `${motion} ${motionAnimate ? 'running' : 'paused'}` : 'none',
+              transformOrigin: '50% 100%'
+            }}
+          >
+            {sprite ? (
+              // Remount per URL so pet changes cannot inherit the prior animation’s currentTime.
+              <SpriteFrame
+                key={url}
+                url={url}
+                sprite={sprite}
+                animate={spriteAnimate}
+                maxSize={size}
+                animationName={animationName}
+                restartKey={dragGeneration}
+              />
+            ) : detected ? (
+              <DetectedSpriteFrame detected={detected} animate={spriteAnimate} maxSize={size} />
+            ) : (
+              // Fit-content parents give max-full no fixed size; cap the image explicitly to preserve clamping bounds.
+              <img
+                src={url}
+                alt=""
+                className="max-h-full max-w-full object-contain"
+                style={{ maxWidth: size, maxHeight: size }}
+                draggable={false}
+              />
+            )}
+          </div>
+          {label !== null || badge !== null ? (
+            <div className="pointer-events-none absolute bottom-full left-1/2 mb-0.5 flex -translate-x-1/2 items-center gap-0.5">
+              {label !== null ? (
+                <span
+                  className="truncate rounded-sm border border-border/60 bg-background/85 px-1 text-[10px] leading-4 text-muted-foreground"
+                  style={{ maxWidth: laneWidth ?? Math.max(size, 48) }}
+                >
+                  {label}
+                </span>
+              ) : null}
+              {badge !== null ? (
+                <span
+                  className="text-[11px] leading-4 font-semibold text-foreground"
+                  style={{
+                    animation: motionAnimate ? 'pet-note 1.2s ease-in-out infinite' : undefined
+                  }}
+                >
+                  {badge}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
     </div>
+  )
+}
+
+const LONE_PET = [{ agentType: null, activity: 'idle' as const }]
+
+export function PetOverlay(): React.JSX.Element {
+  const documentVisible = useDocumentVisible()
+  const reducedMotion = usePrefersReducedMotion()
+  const size = useAppStoreKey('petSize')
+  const roster = usePetAgentRoster()
+  const dropped = usePetOverlayPosition(size)
+  const { preferredPosition } = dropped
+  const [draggingCount, setDraggingCount] = useState(0)
+
+  useEffect(() => {
+    if (draggingCount > 0) {
+      return
+    }
+    saveStoredPosition(preferredPosition)
+  }, [draggingCount, preferredPosition])
+
+  const petId = useAppStoreKey('petId')
+  const petIdByAgentType = useAppStoreKey('petIdByAgentType')
+  const customPets = useAppStoreKey('customPets')
+  const actors: readonly { agentType: string | null; activity: PetAgentActivity }[] =
+    roster.length > 0 ? roster : LONE_PET
+  const petIds = petIdsForAgentTypes(
+    roster.map((group) => group.agentType),
+    { petId, petIdByAgentType, customPets }
+  )
+  return (
+    <>
+      <style>{PET_MOTION_KEYFRAMES_CSS}</style>
+      {actors.map((actor, index) => (
+        <PetActor
+          // The lone pet is Claude's, so it carries its walk on when Claude's sessions appear.
+          key={actor.agentType ?? 'claude'}
+          agentType={actor.agentType}
+          petId={(actor.agentType !== null && petIds.get(actor.agentType)) || petId}
+          activity={actor.activity}
+          slot={{ index, count: actors.length }}
+          dropped={dropped}
+          documentVisible={documentVisible}
+          reducedMotion={reducedMotion}
+          setDraggingCount={setDraggingCount}
+        />
+      ))}
+    </>
   )
 }
 
