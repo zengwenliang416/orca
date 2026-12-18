@@ -157,19 +157,18 @@ function PetActor({
       : null
   // A turn plays on the compositor from the render that flips the facing; no render happens until it is done.
   const facingRef = useRef<HTMLDivElement>(null)
-  const shownMirrored = useRef(mirrored)
+  const shownMirrored = useRef({ mirrored, url })
   useLayoutEffect(() => {
-    if (shownMirrored.current === mirrored) {
-      return
-    }
-    shownMirrored.current = mirrored
-    if (motionAllowed) {
+    const shown = shownMirrored.current
+    shownMirrored.current = { mirrored, url }
+    // A new drawing (a pet swap, or the loading stand-in giving way) faces its way at once.
+    if (shown.mirrored !== mirrored && shown.url === url && motionAllowed) {
       facingRef.current?.animate(petTurnKeyframes(mirrored), {
         duration: PET_PERCH_TURN_MS,
         easing: 'ease-in-out'
       })
     }
-  }, [mirrored, motionAllowed])
+  }, [mirrored, motionAllowed, url])
   const badge = stride.pause === 'nap' ? 'z' : petActivityBadge(activity)
   // Shown only as the hover tooltip; the pet wears nothing but its state badge.
   const name =

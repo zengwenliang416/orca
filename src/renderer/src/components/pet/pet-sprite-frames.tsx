@@ -105,8 +105,9 @@ export function SpriteFrame({
           backgroundSize: `${sprite.sheetWidth * scale}px ${sprite.sheetHeight * scale}px`,
           backgroundPosition: `${start.x}px ${start.y}px`,
           imageRendering: 'pixelated',
-          animation: animationCss,
-          animationPlayState: animate ? 'running' : 'paused'
+          // Play state rides in the shorthand: mixing it with a longhand misstyles a changed animation.
+          animation:
+            animationCss === 'none' ? 'none' : `${animationCss} ${animate ? 'running' : 'paused'}`
         }}
       />
     </>
