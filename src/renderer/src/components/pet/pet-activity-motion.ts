@@ -71,6 +71,7 @@ export function petStrideMotion(activity: PetAgentActivity, stride: PetStride): 
     case 'look':
     case 'rest':
     case 'settle':
+    case 'meet':
     case null:
       return null
   }

@@ -29,12 +29,6 @@ export function composerStackPerchEdge(
   return { left: composerColumn.left, top, width: composerColumn.width }
 }
 
-/** Equal stretches of the edge, one per pet in order, so each pet walks only its own and none overlap. */
-export function petPerchLane(rect: PetPerchRect, index: number, count: number): PetPerchRect {
-  const width = rect.width / Math.max(1, count)
-  return { left: rect.left + index * width, top: rect.top, width }
-}
-
 /** The overlay size that lets `count` pets fit side by side on the edge, never above the chosen size. */
 export function petPerchFitSize(rect: PetPerchRect, count: number, size: number): number {
   const lane = Math.floor(rect.width / Math.max(1, count))
@@ -44,48 +38,14 @@ export function petPerchFitSize(rect: PetPerchRect, count: number, size: number)
 /** The pet's drawn box inside its `size` square overlay, which keeps it right-aligned and vertically centred. */
 export type PetSpriteBox = { width: number; height: number }
 
-/** Horizontal room the sprite can walk: the edge minus the sprite's width, never negative. */
-export function petPerchTrackWidth(rect: PetPerchRect, sprite: PetSpriteBox): number {
-  return Math.max(0, rect.width - sprite.width)
-}
-
-/** Top-left of the `size` overlay that stands `sprite` on `rect`'s top edge at fraction `t`, inside the edge's width
- *  and with the sprite below the viewport top. The overlay keeps its usual alignment, so leaving the perch moves no pixel. */
-export function petPerchPosition(
-  rect: PetPerchRect,
-  size: number,
-  sprite: PetSpriteBox,
-  t: number
-): { x: number; y: number } {
-  const clampedT = Math.min(1, Math.max(0, t))
-  const spriteLeft = rect.left + clampedT * petPerchTrackWidth(rect, sprite)
-  const spriteTop = Math.max(0, rect.top - sprite.height)
-  return {
-    x: spriteLeft - (size - sprite.width),
-    y: spriteTop - (size - sprite.height) / 2
-  }
-}
-
 export type PetPerchWalkGate = {
   activity: PetAgentActivity
   dragging: boolean
   hovering: boolean
-  documentVisible: boolean
-  windowActive: boolean
-  reducedMotion: boolean
-  trackPx: number
 }
 
-/** Walk only in an activity with a gait, undisturbed, shown, focused, with motion allowed and room on the edge;
- *  otherwise the pet stands still in its pose. */
+/** Walk only in an activity with a gait while nobody holds or hovers the pet; the troupe clock also holds every pet
+ *  still while motion is not allowed or the edge has no room. */
 export function shouldPetPerchWalk(gate: PetPerchWalkGate): boolean {
-  return (
-    petPerchGait(gate.activity) !== null &&
-    !gate.dragging &&
-    !gate.hovering &&
-    gate.documentVisible &&
-    gate.windowActive &&
-    !gate.reducedMotion &&
-    gate.trackPx > 0
-  )
+  return petPerchGait(gate.activity) !== null && !gate.dragging && !gate.hovering
 }
