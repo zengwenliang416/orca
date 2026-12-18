@@ -22,6 +22,7 @@ export type CustomPet = {
     fps: number
     defaultAnimation?: string
     animations?: Record<string, SpriteAnimation>
+    lookDirections?: PetLookDirections
   }
   /** Manifest-declared fps kept even when frames are auto-detected, so playback honors the bundle's speed instead of a hardcoded 8 fps. */
   spriteFps?: number
@@ -33,4 +34,11 @@ export type SpriteAnimation = {
   frames: number
   /** Per-frame holds in ms (length === frames). Absent means uniform sheet fps. */
   frameDurationsMs?: number[]
+}
+
+/** Still frames looking every way, clockwise from straight up in equal steps: `count` cells read left-to-right
+ *  through rows of the sheet's columns, starting at `firstRow`. */
+export type PetLookDirections = {
+  firstRow: number
+  count: number
 }

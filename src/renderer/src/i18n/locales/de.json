@@ -30761,6 +30761,7 @@
       "sheetSizeLimitExceeded": "Das Spritesheet überschreitet die Größenbegrenzung.",
       "sheetUndecodable": "Das Spritesheet-Bild konnte nicht dekodiert werden.",
       "sheetFrameMismatch": "Spritesheet {{sheetWidth}}×{{sheetHeight}} ist kein ganzzahliges Vielfaches der Frame-Größe {{frameWidth}}×{{frameHeight}}.",
+      "sheetV2GridMismatch": "Ein Spritesheet der Version 2 muss {{expectedColumns}}×{{expectedRows}} Frames haben, nicht {{columns}}×{{rows}}.",
       "animationRowOutOfRange": "Animation „{{name}}“ verweist auf Zeile {{row}}, aber die Zeilenanzahl im Spritesheet beträgt nur {{rows}}.",
       "animationTooManyFrames": "Die Frame-Anzahl der Animation „{{name}}“ ({{frames}}) übersteigt die Spaltenanzahl des Spritesheets ({{columns}}).",
       "animationDurationMismatch": "Bei der Animation „{{name}}“ stimmt die Anzahl der angegebenen Frame-Dauern ({{durations}}) nicht mit der Frame-Anzahl ({{frames}}) überein.",

@@ -25,6 +25,7 @@ export const PetManifestSchema = lazyZodSchema(() =>
           height: z.number().int().positive().max(1024)
         })
         .optional(),
+      spriteVersionNumber: z.number().int().positive().optional(),
       fps: z.number().positive().max(60).optional(),
       defaultAnimation: z.string().min(1).max(64).optional(),
       animations: z

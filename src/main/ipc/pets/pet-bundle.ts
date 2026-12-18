@@ -13,6 +13,7 @@ export type PetManifestLike = {
   displayName?: string
   description?: string
   spritesheetPath?: string
+  spriteVersionNumber?: number
   frame?: {
     width: number
     height: number

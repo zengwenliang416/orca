@@ -73,6 +73,20 @@ const COPY: Record<PetImportFailureCode, (values: Values) => string | null> = {
           frameHeight
         })
   },
+  sheetV2GridMismatch: ({ count }) => {
+    const columns = count('columns')
+    const rows = count('rows')
+    const expectedColumns = count('expectedColumns')
+    const expectedRows = count('expectedRows')
+    return columns === null || rows === null || expectedColumns === null || expectedRows === null
+      ? null
+      : translate('pet.importErrors.sheetV2GridMismatch', EN.sheetV2GridMismatch, {
+          columns,
+          rows,
+          expectedColumns,
+          expectedRows
+        })
+  },
   animationRowOutOfRange: ({ text, count }) => {
     const name = text('name')
     const row = count('row')

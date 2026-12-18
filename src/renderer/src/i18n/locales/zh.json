@@ -30719,6 +30719,7 @@
       "sheetSizeLimitExceeded": "精灵图超出了大小限制",
       "sheetUndecodable": "无法解码精灵图图像",
       "sheetFrameMismatch": "精灵图尺寸 {{sheetWidth}}×{{sheetHeight}} 不是帧尺寸 {{frameWidth}}×{{frameHeight}} 的整数倍",
+      "sheetV2GridMismatch": "第 2 版精灵图必须是 {{expectedColumns}}×{{expectedRows}} 帧，而不是 {{columns}}×{{rows}}",
       "animationRowOutOfRange": "动画“{{name}}”引用了第 {{row}} 行，但精灵图只有 {{rows}} 行",
       "animationTooManyFrames": "动画“{{name}}”有 {{frames}} 帧，但精灵图只有 {{columns}} 列",
       "animationDurationMismatch": "动画“{{name}}”声明了 {{durations}} 个帧时长，但有 {{frames}} 帧",

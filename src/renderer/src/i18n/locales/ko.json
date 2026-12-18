@@ -30811,6 +30811,7 @@
       "sheetSizeLimitExceeded": "스프라이트 시트가 크기 제한을 초과했습니다.",
       "sheetUndecodable": "스프라이트 시트 이미지를 디코딩하지 못했습니다.",
       "sheetFrameMismatch": "스프라이트 시트({{sheetWidth}}×{{sheetHeight}})의 크기가 프레임({{frameWidth}}×{{frameHeight}}) 크기의 정수배가 아닙니다.",
+      "sheetV2GridMismatch": "버전 2 스프라이트 시트는 {{columns}}×{{rows}}가 아니라 {{expectedColumns}}×{{expectedRows}} 프레임이어야 합니다.",
       "animationRowOutOfRange": "\"{{name}}\" 애니메이션은 {{row}}행을 참조하지만 시트에는 {{rows}}행만 있습니다.",
       "animationTooManyFrames": "애니메이션 \"{{name}}\"에 {{frames}}개의 프레임이 있지만 시트에는 {{columns}}개의 열만 있습니다.",
       "animationDurationMismatch": "애니메이션 \"{{name}}\"에 프레임 지속 시간이 {{durations}}개 지정되어 있지만 프레임은 {{frames}}개입니다.",

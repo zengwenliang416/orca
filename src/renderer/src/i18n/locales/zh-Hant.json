@@ -30763,6 +30763,7 @@
       "sheetSizeLimitExceeded": "精靈圖集超過大小限制。",
       "sheetUndecodable": "無法解碼精靈圖集影像。",
       "sheetFrameMismatch": "精靈圖集尺寸 {{sheetWidth}}×{{sheetHeight}} 不是影格尺寸 {{frameWidth}}×{{frameHeight}} 的整數倍。",
+      "sheetV2GridMismatch": "第 2 版精靈圖集必須是 {{expectedColumns}}×{{expectedRows}} 格，而不是 {{columns}}×{{rows}}。",
       "animationRowOutOfRange": "動畫「{{name}}」參照第 {{row}} 列，但精靈圖集只有 {{rows}} 列。",
       "animationTooManyFrames": "動畫「{{name}}」有 {{frames}} 個影格，但精靈圖集只有 {{columns}} 欄。",
       "animationDurationMismatch": "動畫「{{name}}」宣告了 {{durations}} 個影格持續時間，但有 {{frames}} 個影格。",
