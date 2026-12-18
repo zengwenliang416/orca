@@ -60,34 +60,103 @@ function ComposerStandIn({ rect }: { rect: PetPerchRect }): React.JSX.Element {
   )
 }
 
+/** A pill floating just above the composer, like the worker dock's "2 failed". */
+function FloatingPill({ left, rect }: { left: number; rect: PetPerchRect }): React.JSX.Element {
+  return (
+    <span
+      data-worker-dock-pill=""
+      className="fixed flex items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs text-foreground shadow-xs"
+      style={{ left, top: rect.top - 30, width: PILL_WIDTH, height: 26 }}
+    >
+      <span className="size-2 rounded-full bg-destructive" />2 failed
+    </span>
+  )
+}
+
+const PILL_WIDTH = 100
+const PADDED_PET_ID = 'fixture-padded-pet'
+
+/** A large drawing with wide transparent margins, made on a canvas, standing in for an imported pet. */
+async function paddedPetPng(): Promise<ArrayBuffer> {
+  const canvas = document.createElement('canvas')
+  canvas.width = 600
+  canvas.height = 600
+  const g = canvas.getContext('2d')!
+  g.fillStyle = '#7c5cff'
+  g.beginPath()
+  g.ellipse(300, 330, 60, 80, 0, 0, Math.PI * 2)
+  g.fill()
+  g.fillStyle = '#ffd7a8'
+  g.beginPath()
+  g.arc(300, 230, 45, 0, Math.PI * 2)
+  g.fill()
+  g.fillStyle = '#222'
+  g.fillRect(282, 220, 8, 8)
+  g.fillRect(310, 220, 8, 8)
+  g.fillStyle = '#7c5cff'
+  g.fillRect(268, 400, 22, 40)
+  g.fillRect(310, 400, 22, 40)
+  const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/png'))
+  return blob.arrayBuffer()
+}
+
 function petScene({
   sessions,
   rect = WIDE,
   perched = true,
-  windowActive = true
+  windowActive = true,
+  pillLeft = null,
+  paddedPetFor = null,
+  size = 72
 }: {
   sessions: FakeSession[]
   rect?: PetPerchRect
   perched?: boolean
   windowActive?: boolean
+  pillLeft?: number | null
+  // Gives this agent kind the padded stand-in for an imported pet.
+  paddedPetFor?: string | null
+  size?: number
 }): ComponentFixture {
+  const edge =
+    pillLeft === null
+      ? rect
+      : { ...rect, obstacles: [{ left: pillLeft, right: pillLeft + PILL_WIDTH }] }
   return defineFixture({
     width: rect.left * 2 + rect.width,
     store: {
       petVisible: true,
-      petSize: 72,
+      petSize: size,
       petPerchOnComposer: perched,
-      petPerchComposerRects: perched ? { 'fixture-composer': rect } : {}
+      petPerchComposerRects: perched ? { 'fixture-composer': edge } : {},
+      ...(paddedPetFor
+        ? {
+            customPets: [
+              {
+                id: PADDED_PET_ID,
+                label: 'Padded',
+                fileName: 'padded.png',
+                mimeType: 'image/png',
+                kind: 'image' as const
+              }
+            ],
+            petIdByAgentType: { [paddedPetFor]: PADDED_PET_ID }
+          }
+        : {})
     },
     setup: () => {
       // Stamped at render so freshness and the short dance read from the moment the scene shows.
       useAppStore.setState({ agentStatusByPaneKey: statuses(sessions) })
       window.api.ui.isWindowActive = async () => windowActive
       window.api.ui.onWindowActiveChanged = () => () => {}
+      if (paddedPetFor) {
+        Reflect.set(window.api, 'pet', { ...window.api.pet, read: paddedPetPng })
+      }
     },
     render: () => (
-      <div style={{ height: rect.top + 120 }}>
+      <div data-native-chat-root="" style={{ height: rect.top + 120 }}>
         <ComposerStandIn rect={rect} />
+        {pillLeft === null ? null : <FloatingPill left={pillLeft} rect={rect} />}
         <PetOverlay />
       </div>
     )
@@ -145,4 +214,29 @@ export const fourKindsThreeShown = petScene({
     { agentType: 'gemini', state: 'working', toolName: 'Read' },
     { agentType: 'opencode', state: 'done', endedAgoMs: 60_000 }
   ]
+})
+
+export const threeSizesOneHeight = petScene({
+  size: 60,
+  paddedPetFor: 'gemini',
+  sessions: [
+    { agentType: 'claude', state: 'waiting' },
+    { agentType: 'codex', state: 'waiting' },
+    { agentType: 'gemini', state: 'waiting' }
+  ]
+})
+
+export const runnerTurning = petScene({
+  size: 60,
+  sessions: [{ agentType: 'claude', state: 'working', toolName: 'Edit' }]
+})
+
+export const runnerMeetsPill = petScene({
+  size: 60,
+  pillLeft: 330,
+  sessions: [
+    { agentType: 'claude', state: 'working', toolName: 'Edit' },
+    { agentType: 'gemini', state: 'working', toolName: 'Bash' }
+  ],
+  paddedPetFor: 'gemini'
 })
