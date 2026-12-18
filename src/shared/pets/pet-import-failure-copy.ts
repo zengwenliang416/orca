@@ -23,6 +23,8 @@ export const PET_IMPORT_FAILURE_COPY = {
   sheetUndecodable: 'Could not decode the spritesheet image.',
   sheetFrameMismatch:
     'Spritesheet {{sheetWidth}}×{{sheetHeight}} is not a clean multiple of frame {{frameWidth}}×{{frameHeight}}.',
+  sheetV2GridMismatch:
+    'A version 2 spritesheet must be {{expectedColumns}}×{{expectedRows}} frames, not {{columns}}×{{rows}}.',
   animationRowOutOfRange: 'Animation "{{name}}" references row {{row}} but sheet has {{rows}}.',
   animationTooManyFrames:
     'Animation "{{name}}" has {{frames}} frames but sheet only has {{columns}} columns.',

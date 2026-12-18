@@ -31026,6 +31026,7 @@
       "sheetSizeLimitExceeded": "A folha de sprites excedeu o limite de tamanho.",
       "sheetUndecodable": "Não foi possível decodificar a imagem da folha de sprites.",
       "sheetFrameMismatch": "A folha de sprites {{sheetWidth}}×{{sheetHeight}} não é um múltiplo exato do quadro {{frameWidth}}×{{frameHeight}}.",
+      "sheetV2GridMismatch": "Uma folha de sprites da versão 2 deve ter {{expectedColumns}}×{{expectedRows}} quadros, não {{columns}}×{{rows}}.",
       "animationRowOutOfRange": "A animação \"{{name}}\" faz referência à linha {{row}}, mas a folha tem apenas {{rows}}.",
       "animationTooManyFrames": "O número de quadros da animação \"{{name}}\" ({{frames}}) excede o número de colunas da folha ({{columns}}).",
       "animationDurationMismatch": "Na animação \"{{name}}\", o número de durações de quadro declaradas ({{durations}}) não corresponde ao número de quadros ({{frames}}).",

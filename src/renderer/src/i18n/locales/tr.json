@@ -30403,6 +30403,7 @@
       "sheetSizeLimitExceeded": "Sprite sayfası boyut sınırını aştı.",
       "sheetUndecodable": "Sprite sayfası görüntüsünün kodu çözülemedi.",
       "sheetFrameMismatch": "Sprite sayfası boyutu {{sheetWidth}}×{{sheetHeight}}, kare boyutu {{frameWidth}}×{{frameHeight}} değerinin tam katı değil.",
+      "sheetV2GridMismatch": "Sürüm 2 sprite sayfası {{columns}}×{{rows}} değil, {{expectedColumns}}×{{expectedRows}} kare olmalıdır.",
       "animationRowOutOfRange": "\"{{name}}\" animasyonu {{row}}. satıra başvuruyor, ancak sayfada {{rows}} satır var.",
       "animationTooManyFrames": "\"{{name}}\" animasyonunda {{frames}} kare var, ancak sayfada yalnızca {{columns}} sütun var.",
       "animationDurationMismatch": "\"{{name}}\" animasyonu {{durations}} kare süresi tanımlıyor, ancak {{frames}} kare içeriyor.",

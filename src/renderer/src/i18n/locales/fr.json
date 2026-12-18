@@ -31100,6 +31100,7 @@
       "sheetSizeLimitExceeded": "La feuille de sprites a dépassé la taille limite.",
       "sheetUndecodable": "Impossible de décoder l’image de la feuille de sprites.",
       "sheetFrameMismatch": "La feuille de sprites {{sheetWidth}}×{{sheetHeight}} n’est pas un multiple exact du format d’image {{frameWidth}}×{{frameHeight}}.",
+      "sheetV2GridMismatch": "Une feuille de sprites version 2 doit compter {{expectedColumns}}×{{expectedRows}} images, pas {{columns}}×{{rows}}.",
       "animationRowOutOfRange": "L’animation « {{name}} » fait référence à la ligne {{row}}, mais la feuille n’en a que {{rows}}.",
       "animationTooManyFrames": "Le nombre d’images de l’animation « {{name}} » ({{frames}}) dépasse le nombre de colonnes de la feuille ({{columns}}).",
       "animationDurationMismatch": "Pour l’animation « {{name}} », le nombre de durées d’image déclarées ({{durations}}) ne correspond pas au nombre d’images ({{frames}}).",

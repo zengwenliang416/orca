@@ -30529,6 +30529,7 @@
       "sheetSizeLimitExceeded": "スプライトシートがサイズ上限を超えました。",
       "sheetUndecodable": "スプライトシート画像をデコードできませんでした。",
       "sheetFrameMismatch": "スプライトシートのサイズ {{sheetWidth}}×{{sheetHeight}} はフレームサイズ {{frameWidth}}×{{frameHeight}} の整数倍ではありません。",
+      "sheetV2GridMismatch": "バージョン 2 のスプライトシートは {{columns}}×{{rows}} ではなく {{expectedColumns}}×{{expectedRows}} フレームである必要があります。",
       "animationRowOutOfRange": "アニメーション「{{name}}」は {{row}} 行目を参照していますが、シートには {{rows}} 行しかありません。",
       "animationTooManyFrames": "アニメーション「{{name}}」には {{frames}} フレームありますが、シートには {{columns}} 列しかありません。",
       "animationDurationMismatch": "アニメーション「{{name}}」で指定されたフレーム時間は {{durations}} 個ですが、フレーム数は {{frames}} です。",

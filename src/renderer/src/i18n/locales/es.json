@@ -31100,6 +31100,7 @@
       "sheetSizeLimitExceeded": "La hoja de sprites superó el límite de tamaño.",
       "sheetUndecodable": "No se pudo decodificar la imagen de la hoja de sprites.",
       "sheetFrameMismatch": "La hoja de sprites de {{sheetWidth}}×{{sheetHeight}} no es un múltiplo exacto del fotograma de {{frameWidth}}×{{frameHeight}}.",
+      "sheetV2GridMismatch": "Una hoja de sprites de la versión 2 debe tener {{expectedColumns}}×{{expectedRows}} fotogramas, no {{columns}}×{{rows}}.",
       "animationRowOutOfRange": "La animación «{{name}}» hace referencia a la fila {{row}}, pero la hoja solo tiene {{rows}}.",
       "animationTooManyFrames": "El número de fotogramas de la animación «{{name}}» ({{frames}}) supera el número de columnas de la hoja ({{columns}}).",
       "animationDurationMismatch": "En la animación «{{name}}», el número de duraciones de fotograma declaradas ({{durations}}) no coincide con el número de fotogramas ({{frames}}).",

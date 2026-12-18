@@ -31615,6 +31615,7 @@
       "sheetSizeLimitExceeded": "Размер спрайт-листа превышает допустимый предел.",
       "sheetUndecodable": "Не удалось декодировать изображение спрайт-листа.",
       "sheetFrameMismatch": "Размер спрайт-листа {{sheetWidth}}×{{sheetHeight}} не кратен размеру кадра {{frameWidth}}×{{frameHeight}}.",
+      "sheetV2GridMismatch": "Спрайт-лист версии 2 должен содержать {{expectedColumns}}×{{expectedRows}} кадров, а не {{columns}}×{{rows}}.",
       "animationRowOutOfRange": "Анимация «{{name}}» ссылается на строку {{row}}, но число строк в спрайт-листе — {{rows}}.",
       "animationTooManyFrames": "В анимации «{{name}}» кадров: {{frames}}, но в спрайт-листе столбцов всего {{columns}}.",
       "animationDurationMismatch": "В анимации «{{name}}» число длительностей кадров — {{durations}}, а число кадров — {{frames}}.",

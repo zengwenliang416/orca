@@ -1,7 +1,13 @@
 import { nativeImage } from 'electron'
 import { PetImportError } from '../../../shared/pets/pet-import-failure-copy'
 import { readFile } from 'node:fs/promises'
-import type { CustomPet } from '../../../shared/pets/pet-types'
+import type { CustomPet, PetLookDirections } from '../../../shared/pets/pet-types'
+import {
+  CODEX_PET_V2_GRID,
+  CODEX_PET_V2_LOOK_DIRECTIONS,
+  CODEX_PET_V2_SPRITE_VERSION,
+  isCodexV2Grid
+} from '../../../shared/pets/codex-pet-sprite-defaults'
 import { MAX_BYTES } from './pet-import-size-limits'
 import {
   readWebpDimensionsFromBuffer,
@@ -57,6 +63,7 @@ export async function buildBundleSprite<T extends PetManifestLike>(
     }
     const columns = dims.width / fw
     const rows = dims.height / fh
+    const lookDirections = codexV2LookDirections(manifest.spriteVersionNumber, { columns, rows })
     if (manifest.animations) {
       for (const [name, anim] of Object.entries(manifest.animations)) {
         if (anim.row >= rows) {
@@ -90,8 +97,28 @@ export async function buildBundleSprite<T extends PetManifestLike>(
       sheetHeight: dims.height,
       fps: manifest.fps ?? 8,
       defaultAnimation: manifest.defaultAnimation,
-      animations: manifest.animations
+      animations: manifest.animations,
+      ...(lookDirections ? { lookDirections } : {})
     }
   }
   return sprite
+}
+
+/** A v2 sheet must be the 8×11 Codex grid; its last two rows are the look directions. Other versions carry none. */
+export function codexV2LookDirections(
+  spriteVersionNumber: number | undefined,
+  grid: { columns: number; rows: number }
+): PetLookDirections | null {
+  if (spriteVersionNumber !== CODEX_PET_V2_SPRITE_VERSION) {
+    return null
+  }
+  if (!isCodexV2Grid(grid)) {
+    throw new PetImportError('sheetV2GridMismatch', {
+      columns: grid.columns,
+      rows: grid.rows,
+      expectedColumns: CODEX_PET_V2_GRID.columns,
+      expectedRows: CODEX_PET_V2_GRID.rows
+    })
+  }
+  return CODEX_PET_V2_LOOK_DIRECTIONS
 }
