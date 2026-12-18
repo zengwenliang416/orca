@@ -1,15 +1,14 @@
 import {
+  PET_PERCH_ACTION_MS,
   PET_PERCH_HOP_AIR,
   PET_PERCH_MEET_MS,
   PET_PERCH_SETTLE_MS,
-  PET_PERCH_STOP_KINDS,
-  PET_PERCH_STOP_MS,
-  PET_PERCH_TURN_MS,
+  petPerchHopMs,
   type PetFacing,
   type PetPerchGait,
-  type PetPerchPause,
-  type PetPerchStopKind
+  type PetPerchPause
 } from './pet-perch-walk'
+import { beginLeg, comeToRest, maybeAct, roomToward, setOff, turnRound } from './pet-troupe-rhythm'
 
 /** The edge the pets share, in viewport pixels. */
 export type PetTroupeEdge = { left: number; width: number }
@@ -25,20 +24,27 @@ export type PetTroupeSpec = {
   hops: boolean
 }
 
-/** A pet on the shared edge: `x` is its drawn box's left; `stop` is where the current walk will pause midway. */
+/** A pet on the shared edge. `x` is its drawn box's left. While walking, `leg` holds the distance still to cover and
+ *  the leg's speed. `ageMs` counts the pet's time on the edge and `calmMs` its time in the current gait; a random
+ *  action may start once `ageMs` passes `nextActionAtMs`, and an action taken during a rest leaves `restLeftMs`. */
 export type PetTroupeMember = PetTroupeSpec & {
   x: number
   facing: PetFacing
   pause: PetPerchPause | null
   pauseLeftMs: number
-  stop: { at: number; kind: PetPerchStopKind } | null
+  leg: { leftPx: number; speedPxPerS: number } | null
+  cycleEndsAtMs: number | null
   strideMs: number
+  ageMs: number
+  calmMs: number
+  nextActionAtMs: number
+  restLeftMs: number
 }
 
 /** Pets keep at least this much space between their footprints. */
 export const PET_TROUPE_GAP_PX = 4
 // Within this many pixels of an end or another pet, a pet slows down to stop.
-const SLOW_DOWN_PX = 20
+const SLOW_DOWN_PX = 10
 
 export function footLeft(member: PetTroupeSpec & { x: number }): number {
   return member.x - member.reach
@@ -90,64 +96,33 @@ function isWalking(member: PetTroupeMember): boolean {
 }
 
 /** After waiting on a pet in its way: the less busy of two head-on pets turns (a tie goes by key); a pet behind one
- *  walking the same way at least as fast keeps waiting; any other pet in the way, standing or resting, is walked away from. */
+ *  walking the same way at least as fast keeps waiting; any other pet in the way, standing or resting, is walked
+ *  away from. */
 function shouldTurnAway(member: PetTroupeMember, other: PetTroupeMember): boolean {
   const headOn = other.gait !== null && other.facing !== member.facing && isWalking(other)
   if (headOn) {
     return member.busy < other.busy || (member.busy === other.busy && member.key > other.key)
   }
   const leading =
-    other.gait !== null &&
+    other.leg !== null &&
     other.facing === member.facing &&
     (other.pause === null || other.pause === 'turn' || other.pause === 'settle') &&
-    other.gait.speedPxPerS >= (member.gait?.speedPxPerS ?? 0)
+    other.leg.speedPxPerS >= (member.leg?.speedPxPerS ?? 0)
   return !leading
 }
 
-function startWalking(
-  member: PetTroupeMember,
-  edge: PetTroupeEdge,
-  random: () => number
-): PetTroupeMember {
-  const gait = member.gait
-  const { min, max } = bounds(member, edge)
-  const end = member.facing === 'right' ? max : min
-  const stop =
-    gait && random() < gait.stopChance
-      ? {
-          at: member.x + (end - member.x) * (0.3 + 0.4 * random()),
-          kind: PET_PERCH_STOP_KINDS[
-            Math.min(
-              PET_PERCH_STOP_KINDS.length - 1,
-              Math.floor(random() * PET_PERCH_STOP_KINDS.length)
-            )
-          ]
-        }
-      : null
-  return { ...member, pause: null, pauseLeftMs: 0, stop, strideMs: 0 }
-}
-
-function turnRound(member: PetTroupeMember): PetTroupeMember {
-  return {
-    ...member,
-    facing: member.facing === 'right' ? 'left' : 'right',
-    pause: 'turn',
-    pauseLeftMs: PET_PERCH_TURN_MS,
-    stop: null
-  }
-}
-
 function advanceMember(
-  member: PetTroupeMember,
+  aged: PetTroupeMember,
   all: readonly PetTroupeMember[],
   dtMs: number,
   edge: PetTroupeEdge,
   random: () => number
 ): PetTroupeMember {
-  const gait = member.gait
+  const gait = aged.gait
   if (gait === null) {
-    return member
+    return aged
   }
+  const member = { ...aged, ageMs: aged.ageMs + dtMs, calmMs: aged.calmMs + dtMs }
   const { min, max } = bounds(member, edge)
   if (max <= min) {
     return member
@@ -155,86 +130,83 @@ function advanceMember(
   if (member.pause !== null) {
     const pauseLeftMs = member.pauseLeftMs - dtMs
     if (pauseLeftMs > 0) {
-      return { ...member, pauseLeftMs }
+      const resting = { ...member, pauseLeftMs }
+      return maybeAct(resting, gait, all, random) ?? resting
     }
     switch (member.pause) {
-      case 'rest': {
-        const atEnd =
-          (member.facing === 'right' && member.x >= max - 0.5) ||
-          (member.facing === 'left' && member.x <= min + 0.5)
-        return atEnd ? turnRound(member) : startWalking(member, edge, random)
-      }
+      case 'rest':
+      case 'nap':
+        return setOff(member, gait, edge, random)
       case 'turn':
         return { ...member, pause: 'settle', pauseLeftMs: PET_PERCH_SETTLE_MS }
+      case 'settle':
+        return member.leg
+          ? { ...member, pause: null, pauseLeftMs: 0 }
+          : beginLeg(member, gait, edge, random)
       case 'meet': {
         const ahead = neighbourAhead(member, all)
         if (ahead === null || ahead.gap > PET_TROUPE_GAP_PX + SLOW_DOWN_PX) {
           return { ...member, pause: null, pauseLeftMs: 0 }
         }
-        return shouldTurnAway(member, ahead.other)
-          ? turnRound(member)
-          : { ...member, pause: 'meet', pauseLeftMs: PET_PERCH_MEET_MS }
+        if (!shouldTurnAway(member, ahead.other)) {
+          return { ...member, pause: 'meet', pauseLeftMs: PET_PERCH_MEET_MS }
+        }
+        return { ...turnRound(member), leg: null }
       }
-      case 'settle':
-        return startWalking(member, edge, random)
       case 'look':
       case 'stretch':
-      case 'sit':
-        return { ...member, pause: null, pauseLeftMs: 0 }
+      case 'hop':
+        return { ...member, pause: 'rest', pauseLeftMs: member.restLeftMs, restLeftMs: 0 }
     }
   }
+  if (member.leg === null) {
+    return comeToRest(member, gait, random)
+  }
   const direction = member.facing === 'right' ? 1 : -1
-  const toEnd = direction > 0 ? max - member.x : member.x - min
+  const toEnd = Math.min(roomToward(member, member.facing, edge), member.leg.leftPx)
   const ahead = neighbourAhead(member, all)
   // Two pets closing on each other each take half the space between them, so one step cannot overlap them.
   const share =
     ahead &&
-    ahead.other.gait !== null &&
+    ahead.other.leg !== null &&
     ahead.other.pause === null &&
     ahead.other.facing !== member.facing
       ? 0.5
       : 1
   const aheadRoom = ahead ? (ahead.gap - PET_TROUPE_GAP_PX) * share : Infinity
   const room = Math.min(toEnd, aheadRoom)
-  const airborne = !member.hops || member.strideMs % gait.hopMs < gait.hopMs * PET_PERCH_HOP_AIR
-  const slowing = Math.min(1, Math.max(0.35, room / SLOW_DOWN_PX))
+  const hopMs = petPerchHopMs(member.leg.speedPxPerS)
+  const airborne = !member.hops || member.strideMs % hopMs < hopMs * PET_PERCH_HOP_AIR
+  const slowing = Math.min(1, Math.max(0.5, room / SLOW_DOWN_PX))
   const movePx = airborne
-    ? ((gait.speedPxPerS * dtMs) / 1000 / (member.hops ? PET_PERCH_HOP_AIR : 1)) * slowing
+    ? ((member.leg.speedPxPerS * dtMs) / 1000 / (member.hops ? PET_PERCH_HOP_AIR : 1)) * slowing
     : 0
-  const strideMs = member.strideMs + dtMs
-  if (member.stop && (member.stop.at - member.x) * direction <= movePx) {
-    return {
-      ...member,
-      x: member.stop.at,
-      pause: member.stop.kind,
-      pauseLeftMs: PET_PERCH_STOP_MS[member.stop.kind],
-      stop: null
-    }
-  }
   if (aheadRoom <= movePx && aheadRoom < toEnd) {
+    const stepPx = Math.max(0, aheadRoom)
     return {
       ...member,
-      x: member.x + direction * Math.max(0, aheadRoom),
+      x: member.x + direction * stepPx,
+      leg: { ...member.leg, leftPx: member.leg.leftPx - stepPx },
       pause: 'meet',
       pauseLeftMs: PET_PERCH_MEET_MS
     }
   }
   if (toEnd <= movePx) {
-    return {
-      ...member,
-      x: direction > 0 ? max : min,
-      pause: 'rest',
-      pauseLeftMs: gait.restMs,
-      stop: null
-    }
+    return comeToRest({ ...member, x: member.x + direction * Math.max(0, toEnd) }, gait, random)
   }
-  return { ...member, x: member.x + direction * movePx, strideMs }
+  return {
+    ...member,
+    x: member.x + direction * movePx,
+    leg: { ...member.leg, leftPx: member.leg.leftPx - movePx },
+    strideMs: member.strideMs + dtMs
+  }
 }
 
-/** Moves every walking pet by `dtMs` on the shared edge. Each rests at an end, turns and settles before walking
- *  back, may stop once midway to look around, stretch or sit, hops along when it has no direction rows, slows into
- *  ends and other pets, and stops 0.5 s when another pet is in its way before one of them turns. Pets keep
- *  PET_TROUPE_GAP_PX between footprints, and nobody walks while the edge has no room. */
+/** Moves every walking pet by `dtMs` on the shared edge. Each walks a leg of its gait, slowing into ends and other
+ *  pets, then rests (or naps once calm long enough), sometimes taking a short action while only it acts; it turns
+ *  and settles before walking the other way, hops along when it has no direction rows, and stops 0.5 s when another
+ *  pet is in its way before one of them turns. Pets keep PET_TROUPE_GAP_PX between footprints, and nobody walks
+ *  while the edge has no room. */
 export function advancePetTroupe(
   members: readonly PetTroupeMember[],
   dtMs: number,
@@ -245,10 +217,36 @@ export function advancePetTroupe(
     return [...members]
   }
   const start = [...members]
-  return start.map((member) => advanceMember(member, start, dtMs, edge, random))
+  const next: PetTroupeMember[] = []
+  for (const member of start) {
+    // Each pet sees who already started acting this step, so two never start together.
+    next.push(advanceMember(member, [...next, ...start.slice(next.length + 1)], dtMs, edge, random))
+  }
+  return next
 }
 
 /** True while the pet is crossing the edge rather than standing. */
 export function petTroupeMoving(member: PetTroupeMember): boolean {
-  return member.gait !== null && member.pause === null
+  return member.gait !== null && member.pause === null && member.leg !== null
+}
+
+/** Time until this pet's pose may next change while it stands: its pause ending, a look turning its head, or its
+ *  next random action falling due; Infinity for a pet that stands for good. */
+export function petTroupeNextChangeMs(member: PetTroupeMember): number {
+  if (member.gait === null || member.pause === null) {
+    return Infinity
+  }
+  if (member.pause === 'look') {
+    const look = PET_PERCH_ACTION_MS.look
+    for (const boundary of [look * 0.75, look * 0.3]) {
+      if (member.pauseLeftMs > boundary) {
+        return member.pauseLeftMs - boundary
+      }
+    }
+  }
+  const action =
+    member.pause === 'rest' && member.gait.actions
+      ? Math.max(0, member.nextActionAtMs - member.ageMs)
+      : Infinity
+  return Math.min(member.pauseLeftMs, action)
 }

@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import { agentHostName } from '../../../../shared/agent-launch/catalog/agent-host-name'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { usePetUrl } from './usePetUrl'
@@ -10,7 +17,7 @@ import {
   resolvePetAnimationName
 } from './pet-agent-state'
 import { usePetFootInset } from './pet-foot-inset'
-import { PET_UNKNOWN_AGENT_TYPE, type PetAgentActivity } from './pet-agent-roster'
+import { PET_UNKNOWN_AGENT_TYPE, petTroupeCast, type PetAgentActivity } from './pet-agent-roster'
 import { usePetAgentRoster } from './use-pet-agent-roster'
 import { petIdsForAgentTypes } from './pet-agent-pairing'
 import {
@@ -134,7 +141,7 @@ function PetActor({
         )
       : 0
   const footInsetPx = Math.floor(footInset.fraction * drawnHeight)
-  const badge = petActivityBadge(activity)
+  const badge = stride.pause === 'nap' ? 'z' : petActivityBadge(activity)
   const label =
     agentType === null
       ? null
@@ -281,16 +288,28 @@ export function PetOverlay(): React.JSX.Element {
   const perchOn = useAppStoreKey('petPerchOnComposer')
   const newestRect = useAppStoreKey('petPerchComposerRects', newestPerchRect)
   const perchRect = perchOn ? newestRect : null
+  const roster = usePetAgentRoster()
+  const { shown, hidden } = petTroupeCast(roster)
+  const [more, moreRef] = useState<HTMLElement | null>(null)
+  const moreWidth = hidden > 0 ? (more?.offsetWidth ?? 24) : 0
+  // The "+N" mark takes the right end of the edge, so the pets walk only the rest.
+  const stage = useMemo(
+    () =>
+      perchRect && {
+        ...perchRect,
+        width: Math.max(0, perchRect.width - (moreWidth > 0 ? moreWidth + PET_TROUPE_GAP_PX : 0))
+      },
+    [perchRect, moreWidth]
+  )
   const [clock] = useState(() => createPetTroupeClock(browserClockHost))
   useEffect(() => clock.dispose, [clock])
   useLayoutEffect(() => {
-    clock.setStage(perchRect)
-  }, [clock, perchRect])
+    clock.setStage(stage)
+  }, [clock, stage])
   useLayoutEffect(() => {
     clock.setMotion(motionAllowed)
   }, [clock, motionAllowed])
   const size = useAppStoreKey('petSize')
-  const roster = usePetAgentRoster()
   const dropped = usePetOverlayPosition(size)
   const { preferredPosition } = dropped
   const [draggingCount, setDraggingCount] = useState(0)
@@ -306,9 +325,9 @@ export function PetOverlay(): React.JSX.Element {
   const petIdByAgentType = useAppStoreKey('petIdByAgentType')
   const customPets = useAppStoreKey('customPets')
   const actors: readonly { agentType: string | null; activity: PetAgentActivity }[] =
-    roster.length > 0 ? roster : LONE_PET
+    shown.length > 0 ? shown : LONE_PET
   const petIds = petIdsForAgentTypes(
-    roster.map((group) => group.agentType),
+    shown.map((group) => group.agentType),
     { petId, petIdByAgentType, customPets }
   )
   return (
@@ -323,17 +342,38 @@ export function PetOverlay(): React.JSX.Element {
           activity={actor.activity}
           slot={{ key: actor.agentType ?? 'claude', index, count: actors.length }}
           dropped={dropped}
-          perchRect={perchRect}
+          perchRect={stage}
           clock={clock}
           motionAllowed={motionAllowed}
           labelMaxWidth={
-            perchRect
-              ? Math.max(24, Math.floor(perchRect.width / actors.length) - PET_TROUPE_GAP_PX)
+            stage
+              ? Math.max(24, Math.floor(stage.width / actors.length) - PET_TROUPE_GAP_PX)
               : Math.max(size, 48)
           }
           setDraggingCount={setDraggingCount}
         />
       ))}
+      {hidden > 0 ? (
+        <span
+          ref={moreRef}
+          aria-hidden
+          data-pet-more={hidden}
+          className="pointer-events-none fixed z-40 rounded-sm border border-border/60 bg-background/85 px-1 text-[10px] leading-4 text-muted-foreground"
+          style={
+            perchRect
+              ? {
+                  left: perchRect.left + perchRect.width - moreWidth,
+                  top: Math.max(0, perchRect.top - 18)
+                }
+              : {
+                  left: Math.min(dropped.position.x + size + 2, window.innerWidth - moreWidth),
+                  top: dropped.position.y + size - 18
+                }
+          }
+        >
+          +{hidden}
+        </span>
+      ) : null}
     </>
   )
 }

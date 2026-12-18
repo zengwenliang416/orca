@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  PET_PERCH_ACTION_KINDS,
   PET_PERCH_HOP_AIR,
   PET_PERCH_MEET_MS,
   PET_PERCH_TURN_MS,
-  PET_PERCH_WALK_SPEED_PX_PER_S,
   petPerchGait,
+  petPerchHopMs,
   petPerchShownFacing,
   type PetPerchGait
 } from './pet-perch-walk'
@@ -20,17 +21,22 @@ import {
 import { placePetTroupe } from './pet-troupe-placement'
 
 const EDGE: PetTroupeEdge = { left: 100, width: 400 }
+const WIDE: PetTroupeEdge = { left: 0, width: 4000 }
 const STEP_MS = 16
-const neverStop = () => 0.99
-const stroll: PetPerchGait = {
-  speedPxPerS: PET_PERCH_WALK_SPEED_PX_PER_S,
-  hopMs: 400,
-  restMs: 400,
-  stopChance: 0.5
+const idle = petPerchGait('idle')!
+const thinking = petPerchGait('thinking')!
+const running = petPerchGait('running')!
+
+function seeded(seed = 7): () => number {
+  let state = seed
+  return () => {
+    state = (state * 16807) % 2147483647
+    return state / 2147483647
+  }
 }
 
 function spec(key: string, overrides: Partial<PetTroupeSpec> = {}): PetTroupeSpec {
-  return { key, width: 40, reach: 0, gait: stroll, busy: 0, hops: false, ...overrides }
+  return { key, width: 40, reach: 0, gait: idle, busy: 0, hops: false, ...overrides }
 }
 
 function member(
@@ -45,8 +51,13 @@ function member(
     facing,
     pause: null,
     pauseLeftMs: 0,
-    stop: null,
+    leg: { leftPx: 1000, speedPxPerS: 25 },
+    cycleEndsAtMs: null,
     strideMs: 0,
+    ageMs: 0,
+    calmMs: 0,
+    nextActionAtMs: Infinity,
+    restLeftMs: 0,
     ...overrides
   }
 }
@@ -54,7 +65,7 @@ function member(
 function simulate(
   start: PetTroupeMember[],
   ms: number,
-  { random = neverStop, edge = EDGE }: { random?: () => number; edge?: PetTroupeEdge } = {}
+  { random = seeded(), edge = EDGE }: { random?: () => number; edge?: PetTroupeEdge } = {}
 ) {
   const frames: PetTroupeMember[][] = []
   let current = start
@@ -68,137 +79,201 @@ function simulate(
 const track = (frames: PetTroupeMember[][], key: string) =>
   frames.map((f) => f.find((m) => m.key === key)!)
 
+const ACTION_PAUSES = new Set<string>(PET_PERCH_ACTION_KINDS)
+const acting = (m: PetTroupeMember) => m.pause !== null && ACTION_PAUSES.has(m.pause)
+
 function phases(walk: PetTroupeMember[]): string[] {
-  const labels = walk.map((m) => `${m.pause ?? 'walk'}:${m.facing}`)
+  const labels = walk.map((m) => `${petTroupeMoving(m) ? 'walk' : m.pause}:${m.facing}`)
   return labels.filter((label, i) => label !== labels[i - 1])
 }
 
-describe('one pet on the edge', () => {
-  const max = EDGE.left + EDGE.width - 40
+/** One pet's walks (distance and duration) and stops (duration) over a simulation, without the cut-off ends. */
+function rhythm(walk: PetTroupeMember[]) {
+  const walks: { px: number; ms: number }[] = []
+  const stops: number[] = []
+  let runStart = 0
+  for (let i = 1; i <= walk.length; i++) {
+    if (i < walk.length && petTroupeMoving(walk[i]) === petTroupeMoving(walk[runStart])) {
+      continue
+    }
+    const ms = (i - runStart) * STEP_MS
+    if (petTroupeMoving(walk[runStart])) {
+      walks.push({ px: Math.abs(walk[i - 1].x - walk[runStart].x), ms })
+    } else {
+      stops.push(ms)
+    }
+    runStart = i
+  }
+  return { walks: walks.slice(1, -1), stops: stops.slice(1, -1) }
+}
 
-  it('walks at the gait speed facing the way it goes', () => {
-    const frames = track(simulate([member('a', 150, 'right')], 1000), 'a')
-    expect(frames.every((m) => m.facing === 'right' && petTroupeMoving(m))).toBe(true)
-    expect(frames.at(-1)!.x - 150).toBeCloseTo(PET_PERCH_WALK_SPEED_PX_PER_S, -1)
+function calmPet(gait: PetPerchGait): PetTroupeMember {
+  return member('a', 2000, 'right', { gait, pause: 'rest', pauseLeftMs: 100, leg: null })
+}
+
+describe('the rhythm of one pet', () => {
+  it('idles mostly still: 50–120 px strolls at 22–28 px/s, at least 4 s between, every 10–20 s', () => {
+    const walk = track(simulate([calmPet(idle)], 10 * 60_000, { edge: WIDE }), 'a')
+    const { walks, stops } = rhythm(walk)
+    expect(walks.length).toBeGreaterThan(20)
+    for (const w of walks) {
+      expect(w.px).toBeGreaterThanOrEqual(50 - 1)
+      expect(w.px).toBeLessThanOrEqual(120 + 1)
+      // The average speed, slowed a little into the stop.
+      expect(w.px / (w.ms / 1000)).toBeLessThanOrEqual(28 + 1)
+      expect(w.px / (w.ms / 1000)).toBeGreaterThanOrEqual(22 * 0.8)
+    }
+    for (const stop of stops) {
+      expect(stop).toBeGreaterThanOrEqual(4000)
+      expect(stop).toBeLessThanOrEqual(20_000)
+    }
+    const still = walk.filter((m) => !petTroupeMoving(m)).length / walk.length
+    expect(still).toBeGreaterThanOrEqual(0.75)
+    expect(still).toBeLessThanOrEqual(0.9)
   })
 
-  it('slows into an end, rests, turns in place, settles, then walks back the other way', () => {
-    const frames = track(simulate([member('a', max - 30, 'right')], 4000), 'a')
-    expect(phases(frames).slice(0, 5)).toEqual([
-      'walk:right',
+  it('naps through some rests once idle for 30 s, never before', () => {
+    const walk = track(simulate([calmPet(idle)], 5 * 60_000, { edge: WIDE }), 'a')
+    const naps = walk.filter((m) => m.pause === 'nap')
+    expect(naps.length).toBeGreaterThan(0)
+    expect(Math.min(...naps.map((m) => m.calmMs))).toBeGreaterThanOrEqual(30_000)
+  })
+
+  it('takes a couple of slow steps while thinking, then 3–5 s still', () => {
+    const walk = track(simulate([calmPet(thinking)], 5 * 60_000, { edge: WIDE }), 'a')
+    const { walks, stops } = rhythm(walk)
+    expect(walks.length).toBeGreaterThan(20)
+    for (const w of walks) {
+      expect(w.px).toBeGreaterThanOrEqual(15 - 1)
+      expect(w.px).toBeLessThanOrEqual(40 + 1)
+      expect(w.px / (w.ms / 1000)).toBeLessThanOrEqual(22 + 1)
+    }
+    for (const stop of stops) {
+      expect(stop).toBeGreaterThanOrEqual(3000)
+      expect(stop).toBeLessThanOrEqual(5000 + PET_PERCH_TURN_MS + 200)
+    }
+  })
+
+  it('trots for 1–2 s at 45–80 px/s while acting, with 0.6–2 s breathers and no random actions', () => {
+    const walk = track(simulate([calmPet(running)], 3 * 60_000, { edge: WIDE }), 'a')
+    const { walks, stops } = rhythm(walk)
+    expect(walks.length).toBeGreaterThan(20)
+    for (const w of walks) {
+      expect(w.ms).toBeGreaterThanOrEqual(1000 - 2 * STEP_MS)
+      expect(w.ms).toBeLessThanOrEqual(2000 * 1.6)
+      expect(w.px / (w.ms / 1000)).toBeLessThanOrEqual(80 + 1)
+      expect(w.px / (w.ms / 1000)).toBeGreaterThanOrEqual(45 * 0.6)
+    }
+    for (const stop of stops) {
+      expect(stop).toBeGreaterThanOrEqual(600)
+      expect(stop).toBeLessThanOrEqual(2000 + PET_PERCH_TURN_MS + 200)
+    }
+    expect(walk.some(acting)).toBe(false)
+  })
+
+  it('turns at an end: rest, turn in place, settle, then walk the other way', () => {
+    const max = EDGE.left + EDGE.width - 40
+    const start = member('a', max - 30, 'right', { leg: { leftPx: 200, speedPxPerS: 25 } })
+    const walk = track(simulate([start], 30_000), 'a')
+    const order = phases(walk)
+    const turnAt = order.indexOf('turn:left')
+    expect(order.slice(turnAt - 1, turnAt + 3)).toEqual([
       'rest:right',
       'turn:left',
       'settle:left',
       'walk:left'
     ])
-    const turning = frames.filter((m) => m.pause === 'turn')
-    expect(turning.every((m) => m.x === max)).toBe(true)
-    expect(turning.length * STEP_MS).toBeGreaterThanOrEqual(PET_PERCH_TURN_MS - STEP_MS)
-    expect(frames.filter((m) => m.pause === 'rest').length * STEP_MS).toBeGreaterThanOrEqual(
-      stroll.restMs - STEP_MS
-    )
-    const steps = frames.slice(1).map((m, i) => Math.abs(m.x - frames[i].x))
-    const lastStep = steps[frames.findIndex((m) => m.pause === 'rest') - 1]
-    expect(lastStep).toBeLessThan(steps[0])
-    for (let i = 1; i < frames.length; i++) {
-      if (petTroupeMoving(frames[i]) && petTroupeMoving(frames[i - 1])) {
-        expect(frames[i].facing).toBe(frames[i - 1].facing)
+    expect(walk.filter((m) => m.pause === 'turn').every((m) => m.x === max)).toBe(true)
+    for (let i = 1; i < walk.length; i++) {
+      if (petTroupeMoving(walk[i]) && petTroupeMoving(walk[i - 1])) {
+        expect(walk[i].facing).toBe(walk[i - 1].facing)
       }
     }
   })
 
-  it('may stop midway to look around, facing back for a moment, then walks on the same way', () => {
-    const values = [0.1, 0.5, 0.1]
-    let i = 0
-    const stopsToLook = () => values[i++ % values.length]
-    const start = member('a', EDGE.left, 'right', { pause: 'settle', pauseLeftMs: 1 })
-    const frames = track(simulate([start], 12_000, { random: stopsToLook }), 'a')
-    const looking = frames.filter((m) => m.pause === 'look')
-    expect(looking.length).toBeGreaterThan(0)
-    const shown = looking.map(petPerchShownFacing)
-    expect(shown).toContain('left')
-    expect(shown[0]).toBe('right')
-    expect(shown.at(-1)).toBe('right')
-    const after = frames[frames.indexOf(looking.at(-1)!) + 1]
-    expect(after.facing).toBe('right')
-    expect(petTroupeMoving(after)).toBe(true)
-  })
-
-  it('never stops midway while running', () => {
-    const runner = member('a', 150, 'right', { gait: petPerchGait('running') })
-    const frames = track(simulate([runner], 20_000, { random: () => 0 }), 'a')
-    expect(
-      frames.some((m) => m.pause === 'look' || m.pause === 'stretch' || m.pause === 'sit')
-    ).toBe(false)
-  })
-
   it('hops along, landing in place between hops', () => {
     const hopper = member('a', 150, 'right', { hops: true })
-    const frames = track(simulate([hopper], 3000), 'a')
-    const landedMoves = frames.filter((m, i) => {
-      const previous = i === 0 ? hopper : frames[i - 1]
-      const landed = previous.strideMs % stroll.hopMs >= stroll.hopMs * PET_PERCH_HOP_AIR
-      return landed && m.x !== previous.x
+    const walk = track(simulate([hopper], 3000), 'a')
+    const hopMs = petPerchHopMs(25)
+    const landedMoves = walk.filter((m, i) => {
+      const previous = i === 0 ? hopper : walk[i - 1]
+      return previous.strideMs % hopMs >= hopMs * PET_PERCH_HOP_AIR && m.x !== previous.x
     })
     expect(landedMoves).toEqual([])
-    const glide = track(simulate([member('a', 150, 'right')], 3000), 'a').at(-1)!.x
-    expect(Math.abs(frames.at(-1)!.x - glide)).toBeLessThan(
-      (stroll.speedPxPerS * stroll.hopMs) / 1000
+  })
+})
+
+describe('random actions', () => {
+  it('come 12–30 s apart for each pet, one pet at a time, and a look faces back for a moment', () => {
+    const random = seeded(11)
+    const start = placePetTroupe(
+      new Map(),
+      [spec('a'), spec('b', { gait: thinking }), spec('c')],
+      WIDE,
+      random
+    )
+    const frames = simulate(start, 10 * 60_000, { random, edge: WIDE })
+    expect(frames.every((f) => f.filter(acting).length <= 1)).toBe(true)
+    for (const key of ['a', 'b', 'c']) {
+      const walk = track(frames, key)
+      const starts = walk.flatMap((m, i) =>
+        acting(m) && (i === 0 || !acting(walk[i - 1])) ? [i * STEP_MS] : []
+      )
+      expect(starts.length).toBeGreaterThan(3)
+      for (let i = 1; i < starts.length; i++) {
+        expect(starts[i] - starts[i - 1]).toBeGreaterThanOrEqual(12_000)
+      }
+    }
+    const looks = frames.flat().filter((m) => m.pause === 'look')
+    expect(new Set(looks.map((m) => petPerchShownFacing(m) === m.facing))).toEqual(
+      new Set([true, false])
     )
   })
 })
 
 describe('pets meeting on the edge', () => {
   it('stop short of each other, and after about half a second the less busy one turns to make way', () => {
-    const idle = member('idle', 200, 'right')
+    const calm = member('calm', 200, 'right')
     const busy = member('busy', 320, 'left', { busy: 2 })
-    const frames = simulate([idle, busy], 5000)
-    for (const frame of frames) {
-      const [a, b] = frame
+    const frames = simulate([calm, busy], 5000)
+    for (const [a, b] of frames) {
       expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(PET_TROUPE_GAP_PX - 1e-9)
     }
-    const idleWalk = track(frames, 'idle')
+    const calmWalk = track(frames, 'calm')
     const busyWalk = track(frames, 'busy')
-    const metAt = idleWalk.findIndex((m) => m.pause === 'meet')
+    const metAt = calmWalk.findIndex((m) => m.pause === 'meet')
     expect(metAt).toBeGreaterThan(0)
-    const turnedAt = idleWalk.findIndex((m) => m.pause === 'turn')
+    const turnedAt = calmWalk.findIndex((m) => m.pause === 'turn')
     expect((turnedAt - metAt) * STEP_MS).toBeGreaterThanOrEqual(PET_PERCH_MEET_MS - STEP_MS)
-    expect(idleWalk[turnedAt].facing).toBe('left')
-    expect(busyWalk.some((m) => m.pause === 'turn')).toBe(false)
-    expect(busyWalk.at(-1)!.facing).toBe('left')
-    expect(busyWalk.at(-1)!.x).toBeLessThan(busyWalk[metAt].x - 10)
+    expect(calmWalk[turnedAt].facing).toBe('left')
+    expect(busyWalk.slice(0, turnedAt + 1).some((m) => m.pause === 'turn')).toBe(false)
   })
 
   it('turns back rather than trailing a slower pet walking the same way', () => {
-    const runner = member('runner', 150, 'right', { gait: petPerchGait('running'), busy: 2 })
-    const thinker = member('thinker', 230, 'right', { gait: petPerchGait('thinking'), busy: 1 })
-    const walk = track(simulate([runner, thinker], 4000), 'runner')
+    const fast = member('fast', 150, 'right', { leg: { leftPx: 1000, speedPxPerS: 70 }, busy: 2 })
+    const slow = member('slow', 230, 'right', { leg: { leftPx: 1000, speedPxPerS: 14 }, busy: 1 })
+    const walk = track(simulate([fast, slow], 4000), 'fast')
     expect(walk.some((m) => m.pause === 'meet')).toBe(true)
     expect(walk.some((m) => m.pause === 'turn' && m.facing === 'left')).toBe(true)
   })
 
   it('walks away from a pet that stands in its way instead of passing through it', () => {
     const walker = member('walker', 200, 'right')
-    const stander = member('stander', 300, 'left', { gait: null })
-    const frames = simulate([walker, stander], 6000)
-    const walk = track(frames, 'walker')
+    const stander = member('stander', 300, 'left', { gait: null, leg: null })
+    const walk = track(simulate([walker, stander], 6000), 'walker')
     expect(walk.every((m) => m.x + m.width + PET_TROUPE_GAP_PX <= 300 + 1e-9)).toBe(true)
     expect(walk.some((m) => m.pause === 'turn' && m.facing === 'left')).toBe(true)
   })
 
   it('keeps every footprint, labels included, apart and on the edge over a long wander', () => {
-    let seed = 7
-    const random = () => {
-      seed = (seed * 16807) % 2147483647
-      return seed / 2147483647
-    }
+    const random = seeded(3)
     const specs = [
       spec('a', { reach: 12 }),
-      spec('b', { busy: 1, gait: petPerchGait('thinking'), reach: 6 }),
-      spec('c', { busy: 2, gait: petPerchGait('running'), hops: true })
+      spec('b', { busy: 1, gait: thinking, reach: 6 }),
+      spec('c', { busy: 2, gait: running, hops: true })
     ]
     const start = placePetTroupe(new Map(), specs, EDGE, random)
-    for (const frame of simulate(start, 60_000, { random })) {
+    for (const frame of simulate(start, 3 * 60_000, { random })) {
       const sorted = [...frame].sort((p, q) => p.x - q.x)
       for (const m of sorted) {
         expect(m.x - m.reach).toBeGreaterThanOrEqual(EDGE.left - 1e-9)
@@ -221,15 +296,13 @@ describe('placing the troupe', () => {
     const kept = new Map(first.map((m) => [m.key, { ...m, x: 120 }]))
     const second = placePetTroupe(kept, [spec('a'), spec('b')], EDGE, () => 0.2)
     expect(second.find((m) => m.key === 'a')!.x).toBe(120)
-    const b = second.find((m) => m.key === 'b')!
-    expect(b.x).toBeGreaterThan(300)
+    expect(second.find((m) => m.key === 'b')!.x).toBeGreaterThan(300)
   })
 
-  it('staggers how newcomers set off', () => {
-    let n = 0
-    const random = () => [0.1, 0.2, 0.3, 0.8][n++ % 4]
-    const troupe = placePetTroupe(new Map(), [spec('a'), spec('b')], EDGE, random)
-    expect(new Set(troupe.map((m) => m.pauseLeftMs)).size).toBe(2)
+  it('staggers how newcomers set off and when they first act', () => {
+    const troupe = placePetTroupe(new Map(), [spec('a'), spec('b'), spec('c')], EDGE, seeded(5))
+    expect(new Set(troupe.map((m) => Math.round(m.pauseLeftMs))).size).toBe(3)
+    expect(new Set(troupe.map((m) => Math.round(m.nextActionAtMs))).size).toBe(3)
   })
 
   it('stands everyone in place, evenly spread, when the edge has no room to walk', () => {

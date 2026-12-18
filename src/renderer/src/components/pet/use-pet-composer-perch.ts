@@ -9,7 +9,7 @@ import {
   type PetPerchRect,
   type PetSpriteBox
 } from './pet-composer-perch'
-import { petPerchBusyness, petPerchGait } from './pet-perch-walk'
+import { petPerchBusyness, petPerchGait, petPerchHopMs } from './pet-perch-walk'
 import type { PetTroupeClock, PetTroupePose } from './pet-troupe-clock'
 import type { PetStride } from './pet-agent-state'
 
@@ -147,7 +147,7 @@ export function usePetPerchedPointer({
       facing: perched ? pose.facing : 'right',
       moving: perched && gait !== null && pose.moving,
       pause: perched && gait !== null ? pose.pause : null,
-      hopMs: gait && !directional ? gait.hopMs : null
+      hopMs: gait && !directional ? petPerchHopMs(gait.speedPxPerS[0]) : null
     },
     pointer: { ...pointer, position },
     perched,

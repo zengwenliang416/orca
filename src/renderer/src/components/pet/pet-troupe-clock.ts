@@ -1,13 +1,9 @@
-import {
-  PET_PERCH_STOP_MS,
-  petPerchShownFacing,
-  type PetFacing,
-  type PetPerchPause
-} from './pet-perch-walk'
+import { petPerchShownFacing, type PetFacing, type PetPerchPause } from './pet-perch-walk'
 import {
   advancePetTroupe,
   petTroupeHasRoom,
   petTroupeMoving,
+  petTroupeNextChangeMs,
   type PetTroupeMember,
   type PetTroupeSpec
 } from './pet-troupe'
@@ -27,7 +23,8 @@ export type PetTroupeCast = {
   // The overlay square and the drawn box inside it, which sits right-aligned and vertically centred.
   size: number
   height: number
-  element: HTMLElement
+  // Only its transform and transition are written.
+  element: { style: Pick<CSSStyleDeclaration, 'transform' | 'transition'> }
   onPose: (pose: PetTroupePose) => void
 }
 
@@ -41,13 +38,13 @@ export type PetTroupeClock = {
   dispose: () => void
 }
 
-export type PetTroupeClockHost = {
+export type PetTroupeClockHost<Timer> = {
   now: () => number
   random: () => number
   requestFrame: (callback: (now: number) => void) => number
   cancelFrame: (handle: number) => void
-  setTimer: (callback: () => void, ms: number) => ReturnType<typeof setTimeout>
-  clearTimer: (handle: ReturnType<typeof setTimeout>) => void
+  setTimer: (callback: () => void, ms: number) => Timer
+  clearTimer: (handle: Timer) => void
 }
 
 // A frame after a stall must not teleport a pet across the composer.
@@ -68,30 +65,17 @@ function samePose(a: PetTroupePose | undefined, b: PetTroupePose): boolean {
   return a !== undefined && a.facing === b.facing && a.moving === b.moving && a.pause === b.pause
 }
 
-/** Time until a resting member's pose next changes: its pause ending, or a look around turning its head. */
-function untilPoseChange(member: PetTroupeMember): number {
-  if (member.pause === 'look') {
-    const look = PET_PERCH_STOP_MS.look
-    for (const boundary of [look * 0.75, look * 0.3]) {
-      if (member.pauseLeftMs > boundary) {
-        return member.pauseLeftMs - boundary
-      }
-    }
-  }
-  return member.pauseLeftMs
-}
-
 /** One clock for every pet on the edge: a single animation frame loop while any pet walks, a timer while all are
  *  stopped, nothing while motion is held. Positions go straight to each pet's transform; actors hear only pose
  *  changes. Resuming after a hold starts from where pets stood, with no catch-up. */
-export function createPetTroupeClock(host: PetTroupeClockHost): PetTroupeClock {
+export function createPetTroupeClock<Timer>(host: PetTroupeClockHost<Timer>): PetTroupeClock {
   const casts = new Map<string, PetTroupeCast>()
   let members = new Map<string, PetTroupeMember>()
   const poses = new Map<string, PetTroupePose>()
   let stage: PetTroupeStage | null = null
   let motion = false
   let frame: number | null = null
-  let timer: ReturnType<typeof setTimeout> | null = null
+  let timer: Timer | null = null
   let last: number | null = null
 
   const overlayPosition = (key: string): { x: number; y: number } | null => {
@@ -168,7 +152,11 @@ export function createPetTroupeClock(host: PetTroupeClockHost): PetTroupeClock {
       })
       return
     }
-    const wait = Math.min(...list.filter((m) => m.gait !== null).map(untilPoseChange))
+    const wait = Math.min(...list.map(petTroupeNextChangeMs))
+    if (!Number.isFinite(wait)) {
+      last = null
+      return
+    }
     if (last === null) {
       last = host.now()
     }

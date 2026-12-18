@@ -230,6 +230,27 @@ export function selectPetAgentRoster(
   return { roster, memory: { panes, kinds } }
 }
 
+/** Most pets drawn at once; further kinds show as a "+N" mark. */
+export const PET_TROUPE_LIMIT = 3
+
+/** The kinds that get a pet: the `limit` that most need the user (waiting, then work, then an unread finish, then
+ *  idle; ties by kind order), kept in roster order; `hidden` counts the rest. */
+export function petTroupeCast(
+  roster: readonly PetAgentGroup[],
+  limit = PET_TROUPE_LIMIT
+): { shown: PetAgentGroup[]; hidden: number } {
+  const byNeed = [...roster].sort(
+    (a, b) =>
+      ACTIVITY_RANK[b.activity] - ACTIVITY_RANK[a.activity] ||
+      comparePetAgentTypes(a.agentType, b.agentType)
+  )
+  const kept = new Set(byNeed.slice(0, limit).map((group) => group.agentType))
+  return {
+    shown: roster.filter((group) => kept.has(group.agentType)),
+    hidden: roster.length - kept.size
+  }
+}
+
 function petAgentRosterKey(roster: readonly PetAgentGroup[]): string {
   return roster.map((g) => `${g.agentType}:${g.activity}:${g.revisitAt ?? ''}`).join('|')
 }

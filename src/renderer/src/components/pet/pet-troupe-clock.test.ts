@@ -18,10 +18,9 @@ function fakeHost() {
       cancelFrame: (handle: number) => void frames.delete(handle),
       setTimer: (callback: () => void, ms: number) => {
         timers.set(nextId, { at: now + ms, callback })
-        return nextId++ as unknown as ReturnType<typeof setTimeout>
+        return nextId++
       },
-      clearTimer: (handle: ReturnType<typeof setTimeout>) =>
-        void timers.delete(handle as unknown as number)
+      clearTimer: (handle: number) => void timers.delete(handle)
     },
     frames,
     timers,
@@ -46,7 +45,7 @@ function fakeHost() {
 }
 
 function cast(order: number, poses: PetTroupePose[], activity: 'idle' | 'waiting' = 'idle') {
-  const element = { style: { transform: '', transition: '' } } as unknown as HTMLElement
+  const element = { style: { transform: '', transition: '' } }
   const entry: PetTroupeCast = {
     order,
     spec: {
