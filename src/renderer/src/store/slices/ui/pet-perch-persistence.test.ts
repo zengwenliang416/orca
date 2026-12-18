@@ -42,3 +42,29 @@ it('keeps one composer edge per pane and drops it on unregister', () => {
   store.getState().setPetPerchComposerRect('tab-1:leaf-1', null)
   expect(store.getState().petPerchComposerRects).toEqual({})
 })
+
+it('persists a pet per agent kind and drops choices that name no pet on hydration or removal', () => {
+  const set = stubUiSet()
+  const store = createUIStore()
+  store.getState().setPetIdForAgentType('codex', 'gremlin-the-trickster')
+  expect(set).toHaveBeenLastCalledWith({ petIdByAgentType: { codex: 'gremlin-the-trickster' } })
+  store.getState().setPetIdForAgentType('codex', null)
+  expect(store.getState().petIdByAgentType).toEqual({})
+
+  const reloaded = createUIStore()
+  reloaded.getState().hydratePersistedUI(
+    makePersistedUI({
+      customPets: [{ id: 'mine', fileName: 'mine.png', label: 'Mine', mimeType: 'image/png' }],
+      petIdByAgentType: {
+        codex: 'mine',
+        gemini: 'removed-pet',
+        claude: 'gremlin-the-trickster',
+        opencode: 'opencode-the-rogue'
+      }
+    })
+  )
+  expect(reloaded.getState().petIdByAgentType).toEqual({
+    codex: 'mine',
+    opencode: 'opencode-the-rogue'
+  })
+})

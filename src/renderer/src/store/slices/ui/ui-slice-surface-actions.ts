@@ -120,6 +120,15 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
       set({ petPerchOnComposer: on })
     },
 
+    petIdByAgentType: {},
+    setPetIdForAgentType: (agentType, petId) =>
+      set((state) => {
+        const { [agentType]: _previous, ...rest } = state.petIdByAgentType
+        const next = petId === null ? rest : { ...rest, [agentType]: petId }
+        window.api.ui.set({ petIdByAgentType: next }).catch(console.error)
+        return { petIdByAgentType: next }
+      }),
+
     petPerchComposerRects: {},
     setPetPerchComposerRect: (paneKey, rect) =>
       set((state) => {
@@ -159,8 +168,16 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
         // Why: removing the active custom pet falls back to bundled default so the overlay isn't empty.
         const fallback = s.petId === id ? DEFAULT_PET_ID : s.petId
         // Why: single combined IPC update so customPets and petId persist atomically.
-        const ipcPayload: { customPets: CustomPet[]; petId?: string } = {
-          customPets: next
+        const petIdByAgentType = Object.fromEntries(
+          Object.entries(s.petIdByAgentType).filter(([, petId]) => petId !== id)
+        )
+        const ipcPayload: {
+          customPets: CustomPet[]
+          petId?: string
+          petIdByAgentType: Record<string, string>
+        } = {
+          customPets: next,
+          petIdByAgentType
         }
         if (fallback !== s.petId) {
           ipcPayload.petId = fallback
@@ -170,7 +187,7 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
         revokeCustomPetBlobUrl(id)
         // Why: best-effort delete — bytes owned by main; fresh-UUID imports mean an orphaned file is never re-referenced.
         window.api.pet.delete(id, target.fileName, target.kind).catch(console.error)
-        const partial: Partial<UISlice> = { customPets: next }
+        const partial: Partial<UISlice> = { customPets: next, petIdByAgentType }
         if (fallback !== s.petId) {
           partial.petId = fallback
         }

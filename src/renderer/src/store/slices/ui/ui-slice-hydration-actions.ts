@@ -30,7 +30,10 @@ import {
   filterSetupScriptPromptDismissalsToValidRepos,
   sanitizeSetupScriptPromptDismissals
 } from '../../../runtime/repo-hooks/setup-script-prompt'
-import { isBundledPetId, DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
+import {
+  knownPetIdByAgentType,
+  knownPetIdOrDefault
+} from '../../../components/pet/pet-agent-pairing'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import {
   withWslMovedRepoIds,
@@ -171,21 +174,10 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
             fallback: PET_SIZE_DEFAULT
           }),
           petPerchOnComposer: ui.petPerchOnComposer === true,
+          petIdByAgentType: knownPetIdByAgentType(ui.petIdByAgentType, customPets),
           customPets,
           // Why: fall back to default when the persisted id is unknown (e.g. custom pet removed elsewhere) so the overlay renders.
-          petId: ((): string => {
-            const id = petId
-            if (typeof id !== 'string') {
-              return DEFAULT_PET_ID
-            }
-            if (isBundledPetId(id)) {
-              return id
-            }
-            if (customPets.some((m) => m.id === id)) {
-              return id
-            }
-            return DEFAULT_PET_ID
-          })(),
+          petId: knownPetIdOrDefault(petId, customPets),
           dismissedUpdateVersion: ui.dismissedUpdateVersion ?? null,
           ...hydrateUnexpectedSignoutDismissal(s, ui.dismissedUnexpectedSignoutVersion),
           // Reject channels unknown to this build; activeChannel falls back only on null, otherwise leaking invalid values to listBuilds/controls.
