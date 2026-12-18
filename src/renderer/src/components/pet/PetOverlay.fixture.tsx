@@ -1,6 +1,7 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { defineFixture, type ComponentFixture } from '../../component-fixtures/component-fixture'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { codexV2Sprite } from '../../../../shared/pets/codex-pet-sprite-defaults'
 import type { PetPerchRect } from './pet-composer-perch'
 import { useAppStore } from '@/store'
 import { PetOverlay } from './PetOverlay'
@@ -12,6 +13,7 @@ type FakeSession = {
   reply?: string
   endedAgoMs?: number
   succeeded?: boolean
+  failed?: boolean
 }
 
 const WIDE: PetPerchRect = { left: 40, top: 300, width: 640, obstacles: [] }
@@ -34,11 +36,11 @@ function statuses(sessions: FakeSession[]) {
           stateHistory: [],
           ...(session.toolName ? { toolName: session.toolName } : {}),
           ...(session.reply ? { lastAssistantMessage: session.reply } : {}),
-          ...(session.succeeded
+          ...(session.succeeded || session.failed
             ? {
                 mainAgent: {
                   state: 'done' as const,
-                  outcome: 'success' as const,
+                  outcome: session.failed ? ('failure' as const) : ('success' as const),
                   stateStartedAt: now
                 }
               }
@@ -100,6 +102,26 @@ async function paddedPetPng(): Promise<ArrayBuffer> {
   return blob.arrayBuffer()
 }
 
+const BLOOM_PET_ID = 'fixture-bloom'
+
+/** A Codex v2 sheet as an older import saved it, before look rows were read; the capture script serves the bytes. */
+function bloomPet() {
+  const { lookDirections: _unread, ...sprite } = codexV2Sprite()
+  return {
+    id: BLOOM_PET_ID,
+    label: 'Bloom',
+    fileName: 'spritesheet.webp',
+    mimeType: 'image/webp',
+    kind: 'bundle' as const,
+    sprite
+  }
+}
+
+async function bloomSheet(): Promise<ArrayBuffer | null> {
+  const response = await fetch('/__fixture-pets/bloom/spritesheet.webp')
+  return response.ok ? response.arrayBuffer() : null
+}
+
 function petScene({
   sessions,
   rect = WIDE,
@@ -107,6 +129,7 @@ function petScene({
   windowActive = true,
   pillLeft = null,
   paddedPetFor = null,
+  bloomFor = null,
   size = 72
 }: {
   sessions: FakeSession[]
@@ -116,6 +139,8 @@ function petScene({
   pillLeft?: number | null
   // Gives this agent kind the padded stand-in for an imported pet.
   paddedPetFor?: string | null
+  // Gives this agent kind a Codex v2 pet, when the capture script serves its sheet.
+  bloomFor?: string | null
   size?: number
 }): ComponentFixture {
   const edge =
@@ -142,6 +167,9 @@ function petScene({
             ],
             petIdByAgentType: { [paddedPetFor]: PADDED_PET_ID }
           }
+        : {}),
+      ...(bloomFor
+        ? { customPets: [bloomPet()], petIdByAgentType: { [bloomFor]: BLOOM_PET_ID } }
         : {})
     },
     setup: () => {
@@ -151,6 +179,9 @@ function petScene({
       window.api.ui.onWindowActiveChanged = () => () => {}
       if (paddedPetFor) {
         Reflect.set(window.api, 'pet', { ...window.api.pet, read: paddedPetPng })
+      }
+      if (bloomFor) {
+        Reflect.set(window.api, 'pet', { ...window.api.pet, read: bloomSheet })
       }
     },
     render: () => (
@@ -239,4 +270,17 @@ export const runnerMeetsPill = petScene({
     { agentType: 'gemini', state: 'working', toolName: 'Bash' }
   ],
   paddedPetFor: 'gemini'
+})
+
+export const bloomWalksAndTurns = petScene({
+  size: 90,
+  rect: { left: 40, top: 300, width: 420, obstacles: [] },
+  bloomFor: 'claude',
+  sessions: [{ agentType: 'claude', state: 'working', toolName: 'Edit' }]
+})
+
+export const bloomFailed = petScene({
+  size: 90,
+  bloomFor: 'claude',
+  sessions: [{ agentType: 'claude', state: 'done', failed: true }]
 })
