@@ -2,7 +2,11 @@ import { useContext, useEffect, useRef, type RefObject } from 'react'
 import { autoUpdate } from '@floating-ui/dom'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
-import { composerStackPerchEdge } from './pet-composer-perch'
+import {
+  PET_PERCH_OBSTACLE_SELECTOR,
+  composerStackPerchEdge,
+  perchObstacles
+} from './pet-composer-perch'
 import { NativeChatFocusedSurfaceRootContext } from '../native-chat/native-chat-focused-surface-root'
 
 /** Returns the ref for the composer's column (its notices, joined card and box). While perching is on, `enabled` and
@@ -25,14 +29,22 @@ export function usePetPerchComposerColumn(
     }
     const dock = element.closest<HTMLElement>('[data-native-chat-dock]')
     const tray = dock?.querySelector<HTMLElement>('[data-native-chat-composer-tray-column]') ?? null
+    // Floating pills and buttons above the composer live in this chat's root, some through portals into it.
+    const chatRoot = element.closest<HTMLElement>('[data-native-chat-root]')
     const report = (): void => {
+      const edge = composerStackPerchEdge(
+        element.getBoundingClientRect(),
+        tray ? tray.getBoundingClientRect() : null,
+        dock ? dock.getBoundingClientRect() : null
+      )
+      const floating = chatRoot
+        ? Array.from(chatRoot.querySelectorAll(PET_PERCH_OBSTACLE_SELECTOR), (node) =>
+            node.getBoundingClientRect()
+          )
+        : []
       appStoreActions.setPetPerchComposerRect(
         paneKey,
-        composerStackPerchEdge(
-          element.getBoundingClientRect(),
-          tray ? tray.getBoundingClientRect() : null,
-          dock ? dock.getBoundingClientRect() : null
-        )
+        edge && { ...edge, obstacles: perchObstacles(edge, floating) }
       )
     }
     const stopTracking = autoUpdate(element, surfaceRoot.current, report)
@@ -40,9 +52,24 @@ export function usePetPerchComposerColumn(
     if (tray) {
       trayObserver.observe(tray)
     }
+    // A pill appearing, going or changing its text moves the obstacles without moving the composer.
+    let pending = 0
+    const floatingObserver = new MutationObserver(() => {
+      if (pending === 0) {
+        pending = requestAnimationFrame(() => {
+          pending = 0
+          report()
+        })
+      }
+    })
+    if (chatRoot) {
+      floatingObserver.observe(chatRoot, { childList: true, subtree: true, characterData: true })
+    }
     return () => {
       stopTracking()
       trayObserver.disconnect()
+      floatingObserver.disconnect()
+      cancelAnimationFrame(pending)
       appStoreActions.setPetPerchComposerRect(paneKey, null)
     }
   }, [perchOn, surfaceRoot, paneKey])

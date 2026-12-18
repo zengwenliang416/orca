@@ -22,6 +22,8 @@ export type PetTroupeSpec = {
   gait: PetPerchGait | null
   busy: number
   hops: boolean
+  /** Set for something floating over the edge: it stays at this x, and pets walk away from it. */
+  fixedX?: number
 }
 
 /** A pet on the shared edge. `x` is its drawn box's left. While walking, `leg` holds the distance still to cover and
@@ -63,12 +65,49 @@ export function bounds(member: PetTroupeSpec, edge: PetTroupeEdge): { min: numbe
 
 /** Walking needs spare edge of at least half a pet beyond everyone's footprints; otherwise all stand in place. */
 export function petTroupeHasRoom(specs: readonly PetTroupeSpec[], edge: PetTroupeEdge): boolean {
-  if (specs.length === 0) {
+  const pets = specs.filter((s) => s.fixedX === undefined)
+  if (pets.length === 0) {
     return false
   }
   const used = specs.reduce((sum, s) => sum + s.width + 2 * s.reach + PET_TROUPE_GAP_PX, 0)
-  const halfPet = specs.reduce((sum, s) => sum + s.width, 0) / specs.length / 2
+  const halfPet = pets.reduce((sum, s) => sum + s.width, 0) / pets.length / 2
   return edge.width - used >= halfPet
+}
+
+/** Things floating over the edge, as members that never move. */
+export function petTroupeObstacleSpecs(
+  obstacles: readonly { left: number; right: number }[]
+): PetTroupeSpec[] {
+  return obstacles.map((obstacle, index) => ({
+    key: `obstacle:${index}`,
+    width: Math.max(0, obstacle.right - obstacle.left),
+    reach: 0,
+    gait: null,
+    busy: -1,
+    hops: false,
+    fixedX: obstacle.left
+  }))
+}
+
+/** The free stretch around a pet between the things floating over the edge (or the edge's ends). */
+function openStretch(
+  member: PetTroupeMember,
+  all: readonly PetTroupeMember[],
+  edge: PetTroupeEdge
+): number {
+  let left = edge.left
+  let right = edge.left + edge.width
+  for (const other of all) {
+    if (other.fixedX === undefined) {
+      continue
+    }
+    if (other.x + other.width <= member.x) {
+      left = Math.max(left, footRight(other) + PET_TROUPE_GAP_PX)
+    } else if (other.x >= member.x + member.width) {
+      right = Math.min(right, footLeft(other) - PET_TROUPE_GAP_PX)
+    }
+  }
+  return right - left
 }
 
 /** The pet nearest to `member` on the side it faces, and the free space between their footprints. */
@@ -128,6 +167,10 @@ function advanceMember(
   const { min, max } = bounds(member, edge)
   if (max <= min) {
     return member
+  }
+  // Hemmed in by floating things with less than a body of room to spare: do its activity in place.
+  if (openStretch(member, all, edge) - (member.width + 2 * member.reach) < member.width) {
+    return { ...member, pause: null, pauseLeftMs: 0, leg: null }
   }
   if (member.pause !== null) {
     const pauseLeftMs = member.pauseLeftMs - dtMs
