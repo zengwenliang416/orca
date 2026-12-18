@@ -261,6 +261,12 @@ it(
       expect(listed(runtimeId)?.glass).toEqual({ blur: 8, tint: 0.7 })
     }
 
+    expect(
+      await publish('appearance.applyKeepingBackground', app({ glass: { blur: 4, tint: 0.5 } }))
+    ).toMatchObject({ ok: true, value: { backgroundFrom: sourceId } })
+    expect(listed(runtimeId)?.background).toEqual(sourceBackground)
+    expect(listed(runtimeId)?.glass).toEqual({ blur: 4, tint: 0.5 })
+
     expect(await publish('appearance.apply')).toMatchObject({
       ok: true,
       value: { themeId: runtimeId }
