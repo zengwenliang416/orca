@@ -201,6 +201,10 @@ export type UISliceSurfaces = {
   /** Persisted: the pet stands on the focused chat composer instead of its dropped position. */
   petPerchOnComposer: boolean
   setPetPerchOnComposer: (on: boolean) => void
+  /** Persisted pet choices per agent kind other than Claude; a missing kind uses its default pairing. */
+  petIdByAgentType: Readonly<Record<string, string>>
+  /** Null returns the kind to its default pairing. */
+  setPetIdForAgentType: (agentType: string, petId: string | null) => void
   /** Top edges of focused, visible chat composers by pane key; each composer adds its own entry and removes it on unmount. */
   petPerchComposerRects: Readonly<Record<string, PetPerchRect>>
   setPetPerchComposerRect: (paneKey: string, rect: PetPerchRect | null) => void

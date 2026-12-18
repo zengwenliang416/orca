@@ -344,6 +344,8 @@ export type PersistedUIState = {
   petSize?: number
   /** Pet stands on the focused chat composer's top edge instead of its dropped position; absent = false. */
   petPerchOnComposer?: boolean
+  /** Pet id per agent kind (`agentType`) other than Claude, whose pet is `petId`; unknown ids fall back to the default pairing on read. */
+  petIdByAgentType?: Record<string, string>
   /** Legacy keys from before the sidekick -> pet rename; read only during migration, new writes use pet* above. */
   sidekickVisible?: boolean
   sidekickId?: string

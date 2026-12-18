@@ -203,6 +203,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'customPets',
   'petSize',
   'petPerchOnComposer',
+  'petIdByAgentType',
   'sidekickVisible',
   'sidekickId',
   'customSidekicks',
