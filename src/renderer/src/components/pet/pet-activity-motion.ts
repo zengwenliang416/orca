@@ -26,7 +26,8 @@ const ACTIVITY_MOTION: Record<PetAgentActivity, string | null> = {
   running: 'pet-trot 0.36s ease-in-out infinite',
   singing: 'pet-sway 1.4s ease-in-out infinite',
   waiting: null,
-  review: 'pet-hop 0.9s ease-out infinite',
+  // One hop to announce the finish, then still; the badge keeps it marked.
+  review: 'pet-hop 0.6s ease-out 1',
   dancing: 'pet-dance 0.8s ease-in-out infinite'
 }
 
@@ -41,7 +42,7 @@ const ACTIVITY_BADGE: Record<PetAgentActivity, string | null> = {
   running: null,
   singing: '♪',
   waiting: '!',
-  review: null,
+  review: '✓',
   dancing: '✦'
 }
 

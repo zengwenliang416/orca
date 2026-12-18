@@ -34,7 +34,7 @@ const ACTIVITY_ROW: Record<PetAgentActivity, PetAnimationName> = {
   running: 'running',
   singing: 'idle',
   waiting: 'waiting',
-  review: 'jumping',
+  review: 'review',
   dancing: 'waving'
 }
 

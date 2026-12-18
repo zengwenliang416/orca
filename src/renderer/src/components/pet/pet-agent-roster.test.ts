@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import {
+  EMPTY_PET_ROSTER_MEMORY,
   PET_DANCE_MS,
+  PET_SING_GAP_MS,
+  PET_SING_HOLD_MS,
+  PET_TOOL_DEBOUNCE_MS,
   createPetAgentRosterSelector,
   petToolActs,
   selectPetAgentRoster
@@ -35,13 +39,14 @@ function roster(
   acknowledgedAgentsByPaneKey: Record<string, number> = {},
   clockNow = NOW + PET_DANCE_MS
 ) {
-  return selectPetAgentRoster({
-    entries,
-    acknowledgedAgentsByPaneKey,
-    now: NOW,
-    staleAfterMs: 1_000,
-    clockNow
-  }).map((g) => `${g.agentType}:${g.activity}`)
+  return selectPetAgentRoster(
+    { entries, acknowledgedAgentsByPaneKey, now: NOW, staleAfterMs: 1_000, clockNow },
+    EMPTY_PET_ROSTER_MEMORY
+  ).roster.map((g) => `${g.agentType}:${g.activity}`)
+}
+
+const succeeded = {
+  mainAgent: { state: 'done' as const, outcome: 'success' as const, stateStartedAt: NOW }
 }
 
 describe('selectPetAgentRoster acknowledgement', () => {
@@ -77,14 +82,15 @@ describe('selectPetAgentRoster groups', () => {
     expect(roster([stale])).toEqual([])
   })
 
-  it('shows the session that most needs the user: waiting, then unread finish, then work, then idle', () => {
+  it('shows the session that most needs the user: waiting, then work, then unread finish, then idle', () => {
     const working = entry('w', 'working', { toolName: 'Bash' })
     const unread = done('d')
     const read = done('r')
     const waiting = entry('b', 'blocked')
     const acks = { r: NOW }
     expect(roster([read, working], acks)).toEqual(['claude:running'])
-    expect(roster([read, working, unread], acks)).toEqual(['claude:review'])
+    expect(roster([read, working, unread], acks)).toEqual(['claude:running'])
+    expect(roster([read, unread], acks)).toEqual(['claude:review'])
     expect(roster([unread, waiting, working, read], acks)).toEqual(['claude:waiting'])
     expect(roster([read], acks)).toEqual(['claude:idle'])
   })
@@ -133,10 +139,13 @@ describe('session activity', () => {
     ).toBe('claude:thinking')
   })
 
-  it('dances briefly after a successful unread finish, then jumps', () => {
-    expect(roster([done('a')], {}, NOW + 1)).toEqual(['claude:dancing'])
-    expect(roster([done('a')], {}, NOW + PET_DANCE_MS)).toEqual(['claude:review'])
-    expect(roster([done('a', { interrupted: true })], {}, NOW + 1)).toEqual(['claude:review'])
+  it('dances briefly only after a turn marked a success, and otherwise stands for review', () => {
+    expect(roster([done('a', succeeded)], {}, NOW + 1)).toEqual(['claude:dancing'])
+    expect(roster([done('a', succeeded)], {}, NOW + PET_DANCE_MS)).toEqual(['claude:review'])
+    expect(roster([done('a')], {}, NOW + 1)).toEqual(['claude:review'])
+    expect(roster([done('a', { ...succeeded, interrupted: true })], {}, NOW + 1)).toEqual([
+      'claude:review'
+    ])
     expect(
       roster(
         [done('a', { mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW } })],
@@ -145,6 +154,65 @@ describe('session activity', () => {
       )
     ).toEqual(['claude:review'])
     expect(roster([done('a')], { a: NOW }, NOW + 1)).toEqual(['claude:idle'])
+  })
+
+  it('holds a working pose through quick tool switches, then follows a lasting one', () => {
+    const at = (clockNow: number, toolName: string, memory = EMPTY_PET_ROSTER_MEMORY) =>
+      selectPetAgentRoster(
+        {
+          entries: [entry('a', 'working', { toolName })],
+          acknowledgedAgentsByPaneKey: {},
+          now: NOW,
+          staleAfterMs: 1_000,
+          clockNow
+        },
+        memory
+      )
+    const first = at(NOW, 'Edit')
+    expect(first.roster[0].activity).toBe('running')
+    const flicker = at(NOW + 400, 'Read', first.memory)
+    expect(flicker.roster[0]).toMatchObject({
+      activity: 'running',
+      revisitAt: NOW + PET_TOOL_DEBOUNCE_MS
+    })
+    const settled = at(NOW + PET_TOOL_DEBOUNCE_MS, 'Read', flicker.memory)
+    expect(settled.roster[0].activity).toBe('thinking')
+    // A waiting kind is never held back by the debounce.
+    const asks = selectPetAgentRoster(
+      {
+        entries: [entry('a', 'waiting')],
+        acknowledgedAgentsByPaneKey: {},
+        now: NOW,
+        staleAfterMs: 1_000,
+        clockNow: NOW + 500
+      },
+      first.memory
+    )
+    expect(asks.roster[0].activity).toBe('waiting')
+  })
+
+  it('sings only while the reply grows, and not again until the gap has passed', () => {
+    let memory = EMPTY_PET_ROSTER_MEMORY
+    const read = (clockNow: number, reply: string) => {
+      const next = selectPetAgentRoster(
+        {
+          entries: [entry('a', 'working', { lastAssistantMessage: reply })],
+          acknowledgedAgentsByPaneKey: {},
+          now: NOW,
+          staleAfterMs: 1_000,
+          clockNow
+        },
+        memory
+      )
+      memory = next.memory
+      return next.roster[0].activity
+    }
+    expect(read(NOW, 'Here')).toBe('singing')
+    expect(read(NOW + 1000, 'Here is')).toBe('singing')
+    expect(read(NOW + 1000 + PET_SING_HOLD_MS, 'Here is')).toBe('thinking')
+    const songEnded = NOW + 1000 + PET_SING_HOLD_MS
+    expect(read(songEnded + 2000, 'Here is more')).toBe('thinking')
+    expect(read(songEnded + PET_SING_GAP_MS, 'Here is more and more')).toBe('singing')
   })
 
   it('classifies tools case-insensitively and leaves unknown tools as looking', () => {
@@ -202,7 +270,7 @@ describe('petStrideAnimation', () => {
       mirrored: true
     })
     expect(petStrideAnimation('singing', standing('right'), plain).row).toBe('idle')
-    expect(petStrideAnimation('review', standing('right'), plain).row).toBe('jumping')
+    expect(petStrideAnimation('review', standing('right'), plain).row).toBe('review')
     expect(petStrideAnimation('dancing', standing('right'), plain).row).toBe('waving')
     expect(petStrideAnimation('thinking', standing('right'), plain).row).toBe('idle')
   })
@@ -290,7 +358,7 @@ describe('createPetAgentRosterSelector', () => {
       1_000
     )
     const slice = {
-      agentStatusByPaneKey: new Map([['d1', done('d1')]]),
+      agentStatusByPaneKey: new Map([['d1', done('d1', succeeded)]]),
       acknowledgedAgentsByPaneKey: {},
       agentStatusEpoch: 1
     }
