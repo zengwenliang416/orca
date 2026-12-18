@@ -10,6 +10,7 @@ import {
   type PetPerchGait
 } from './pet-perch-walk'
 import {
+  PET_TROUPE_EASE_MS,
   PET_TROUPE_GAP_PX,
   advancePetTroupe,
   petTroupeHasRoom,
@@ -189,6 +190,26 @@ describe('the rhythm of one pet', () => {
         expect(walk[i].facing).toBe(walk[i - 1].facing)
       }
     }
+  })
+
+  it('eases out over the last quarter second into an end and eases in when it sets off again', () => {
+    const max = EDGE.left + EDGE.width - 40
+    const start = member('a', max - 60, 'right', { leg: { leftPx: 200, speedPxPerS: 25 } })
+    const walk = track(simulate([start], 20_000), 'a')
+    const speeds = walk.slice(1).map((m, i) => Math.abs(m.x - walk[i].x) / STEP_MS)
+    const restAt = walk.findIndex((m) => m.pause === 'rest')
+    const easeSteps = Math.round(PET_TROUPE_EASE_MS / STEP_MS)
+    const into = speeds.slice(restAt - easeSteps, restAt - 1)
+    for (let i = 1; i < into.length; i++) {
+      expect(into[i]).toBeLessThanOrEqual(into[i - 1] + 1e-9)
+    }
+    expect(into.at(-1)!).toBeLessThan(into[0] * 0.6)
+    const setOff = walk.findIndex((m, i) => i > restAt && petTroupeMoving(m))
+    const out = speeds.slice(setOff, setOff + easeSteps - 1)
+    for (let i = 1; i < out.length; i++) {
+      expect(out[i]).toBeGreaterThanOrEqual(out[i - 1] - 1e-9)
+    }
+    expect(out[0]).toBeLessThan(out.at(-1)! * 0.6)
   })
 
   it('hops along, landing in place between hops', () => {

@@ -45,6 +45,8 @@ export type PetTroupeMember = PetTroupeSpec & {
 export const PET_TROUPE_GAP_PX = 4
 // Within this many pixels of an end or another pet, a pet slows down to stop.
 const SLOW_DOWN_PX = 10
+/** A walk eases in over its first quarter second and out over its last before a stop. */
+export const PET_TROUPE_EASE_MS = 250
 
 export function footLeft(member: PetTroupeSpec & { x: number }): number {
   return member.x - member.reach
@@ -177,9 +179,26 @@ function advanceMember(
   const room = Math.min(toEnd, aheadRoom)
   const hopMs = petPerchHopMs(member.leg.speedPxPerS)
   const airborne = !member.hops || member.strideMs % hopMs < hopMs * PET_PERCH_HOP_AIR
-  const slowing = Math.min(1, Math.max(0.5, room / SLOW_DOWN_PX))
+  // Constant deceleration over the last PET_TROUPE_EASE_MS covers half the distance full speed would, so speed
+  // falls as the square root of the room left; it rises linearly from the walk's start.
+  const easeOutPx = (member.leg.speedPxPerS * PET_TROUPE_EASE_MS) / 1000 / 2
+  const slowing = Math.min(1, Math.max(0.15, Math.sqrt(Math.max(0, room) / easeOutPx)))
+  const easing = Math.min(1, Math.max(0.15, member.strideMs / PET_TROUPE_EASE_MS))
+  const leader = ahead?.other
+  if (
+    leader?.leg &&
+    leader.pause === null &&
+    leader.facing === member.facing &&
+    aheadRoom < toEnd &&
+    member.leg.speedPxPerS * slowing <= leader.leg.speedPxPerS
+  ) {
+    // Slowed to a slower pet's pace behind it: stop there, so the wait decides whether to turn back.
+    return { ...member, pause: 'meet', pauseLeftMs: PET_PERCH_MEET_MS }
+  }
   const movePx = airborne
-    ? ((member.leg.speedPxPerS * dtMs) / 1000 / (member.hops ? PET_PERCH_HOP_AIR : 1)) * slowing
+    ? ((member.leg.speedPxPerS * dtMs) / 1000 / (member.hops ? PET_PERCH_HOP_AIR : 1)) *
+      slowing *
+      easing
     : 0
   if (aheadRoom <= movePx && aheadRoom < toEnd) {
     const stepPx = Math.max(0, aheadRoom)
