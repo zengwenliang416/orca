@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CustomPet } from '../../../../shared/pets/pet-types'
-import { applyCodexSpriteTimingDefaults } from '../../../../shared/pets/codex-pet-sprite-defaults'
+import {
+  applyCodexLookDefaults,
+  applyCodexSpriteTimingDefaults
+} from '../../../../shared/pets/codex-pet-sprite-defaults'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BUNDLED_PET, findBundledPet, isBundledPetId } from './pet-models'
 import {
@@ -89,7 +92,9 @@ export function usePetUrl(petId: string): ResolvedPet {
 
   if (bundled) {
     const pet = findBundledPet(petId) ?? BUNDLED_PET
-    return { url: pet.url, ready: true, sprite: null, detected: null }
+    return pet.sprite
+      ? { url: pet.url, ready: true, sprite: pet.sprite, detected: null }
+      : { url: pet.url, ready: true, sprite: null, detected: null }
   }
   if (customMeta && customUrl) {
     // Invalid dimensions/fps break frame math; fall through to detection.
@@ -99,11 +104,12 @@ export function usePetUrl(petId: string): ResolvedPet {
       customMeta.sprite.frameHeight > 0 &&
       customMeta.sprite.fps > 0
     ) {
-      // Upgrade legacy Codex pacing without requiring re-import; older persisted sprites otherwise play about 9× too fast.
+      // Upgrade legacy Codex pacing and v2 look rows without requiring re-import; older persisted sprites otherwise
+      // play about 9× too fast and cannot turn through their look frames.
       return {
         url: customUrl,
         ready: true,
-        sprite: applyCodexSpriteTimingDefaults(customMeta.sprite),
+        sprite: applyCodexLookDefaults(applyCodexSpriteTimingDefaults(customMeta.sprite)),
         detected: null
       }
     }

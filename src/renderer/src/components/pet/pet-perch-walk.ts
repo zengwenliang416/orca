@@ -79,7 +79,8 @@ const PET_PERCH_GAITS: Record<PetAgentActivity, PetPerchGait | null> = {
   singing: null,
   waiting: null,
   review: null,
-  dancing: null
+  dancing: null,
+  failed: null
 }
 
 /** Strolling while idle, a few slow steps while thinking, short trots while acting; other activities stand still. */

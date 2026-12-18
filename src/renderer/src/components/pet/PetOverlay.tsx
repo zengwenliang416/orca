@@ -15,7 +15,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   petSheetIsDirectional,
   petStrideAnimation,
-  resolvePetAnimationName
+  petSheetShape,
+  resolvePetSpritePlay
 } from './pet-agent-state'
 import { usePetFootInset } from './pet-foot-inset'
 import { petVisibleFit } from './pet-visible-fit'
@@ -85,7 +86,8 @@ function PetActor({
   const t = useTranslate()
   const chosenSize = useAppStoreKey('petSize')
   const { url, sprite, detected } = usePetUrl(petId)
-  const rows = new Set(Object.keys(sprite?.animations ?? {}))
+  const sheet = petSheetShape(sprite)
+  const { rows } = sheet
   const { size, stride, pointer, perched, overlayRef, spriteRef, badgeRef } = usePetPerchedPointer({
     size: chosenSize,
     activity,
@@ -111,8 +113,8 @@ function PetActor({
   const motion = stride.moving || stride.pause !== null ? null : petActivityMotion(activity)
   const strideMotion = petStrideMotion(activity, stride)
   const motionAnimate = motionAllowed && !dragging
-  const strideAnimation = petStrideAnimation(activity, stride, rows)
-  const animationName = resolvePetAnimationName(strideAnimation.row, {
+  const strideAnimation = petStrideAnimation(activity, stride, sheet)
+  const play = resolvePetSpritePlay(strideAnimation.play, {
     dragging,
     dragAnimation,
     hovering
@@ -251,7 +253,7 @@ function PetActor({
                       scale={
                         fit?.scale ?? Math.min(size / sprite.frameWidth, size / sprite.frameHeight)
                       }
-                      animationName={animationName}
+                      play={play}
                       restartKey={dragGeneration}
                     />
                   ) : detected ? (

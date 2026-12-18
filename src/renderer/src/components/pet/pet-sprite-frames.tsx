@@ -1,10 +1,39 @@
 import { useEffect, useId, useMemo, useRef } from 'react'
 import type { DetectedSpriteCacheEntry } from './pet-blob-cache'
 import type { CustomPet } from '../../../../shared/pets/pet-types'
-import type { PetAnimationName } from './pet-agent-state'
-import { buildSpriteAnimationCss } from './sprite-animation-css'
+import type { PetSpriteCell, PetSpritePlay } from './pet-agent-state'
+import { buildSpriteAnimationCss, buildSpriteSequenceCss } from './sprite-animation-css'
 
 type Sprite = NonNullable<CustomPet['sprite']>
+
+/** The cells and holds a play steps through once, or null for a looping row. A missing row plays the default on loop. */
+function spriteSequence(
+  sprite: Sprite,
+  play: PetSpritePlay
+): { cells: readonly PetSpriteCell[]; holdsMs: readonly number[] } | null {
+  switch (play.kind) {
+    case 'loop':
+      return null
+    case 'still':
+      return { cells: [play.cell], holdsMs: [1] }
+    case 'sequence':
+      return play
+    case 'once': {
+      const anim = sprite.animations?.[play.row]
+      if (!anim) {
+        return null
+      }
+      const frames = Math.max(1, anim.frames)
+      return {
+        cells: Array.from({ length: frames }, (_, column) => ({ row: anim.row, column })),
+        holdsMs:
+          anim.frameDurationsMs?.length === frames
+            ? anim.frameDurationsMs
+            : Array.from({ length: frames }, () => 1000 / sprite.fps)
+      }
+    }
+  }
+}
 
 // Step backgrounds across the resolved sprite row; pixelated rendering keeps fractional-scale edges crisp.
 export function SpriteFrame({
@@ -12,7 +41,7 @@ export function SpriteFrame({
   sprite,
   animate,
   scale,
-  animationName,
+  play,
   restartKey
 }: {
   url: string
@@ -20,46 +49,61 @@ export function SpriteFrame({
   animate: boolean
   // Source pixels to drawn pixels; fractional scales let any frame size fit the pet's drawn height.
   scale: number
-  animationName: PetAnimationName
+  play: PetSpritePlay
   // Include in keyframes identity to restart same-row grabs at frame 0.
   restartKey: number
 }): React.JSX.Element {
   const baseId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
-  const anim =
-    sprite.animations?.[animationName] ||
-    (sprite.defaultAnimation && sprite.animations?.[sprite.defaultAnimation]) ||
-    (sprite.animations ? Object.values(sprite.animations)[0] : undefined)
-  const row = anim?.row ?? 0
-  // steps(0) is invalid CSS; tolerate empty/invalid manifests with at least one frame.
-  const frames = Math.max(1, anim?.frames ?? sprite.columns ?? 1)
-  // Key by resolved track/grab generation so actual changes restart, but same-row fallbacks do not.
-  const animKeyframesId = `${baseId}-${row}-${frames}-${restartKey}`
-  const renderedW = sprite.frameWidth * scale
-  const renderedH = sprite.frameHeight * scale
-  const bgW = sprite.sheetWidth * scale
-  const bgH = sprite.sheetHeight * scale
-  const startX = 0
-  const startY = -(row * sprite.frameHeight * scale)
-  const { keyframesCss, animationCss } = buildSpriteAnimationCss({
-    keyframesId: animKeyframesId,
-    frames,
-    fps: sprite.fps,
-    frameWidth: sprite.frameWidth,
-    scale,
-    rowOffsetY: startY,
-    frameDurationsMs: anim?.frameDurationsMs
+  const offset = (cell: PetSpriteCell): { x: number; y: number } => ({
+    x: -(cell.column * sprite.frameWidth * scale),
+    y: -(cell.row * sprite.frameHeight * scale)
   })
+  const sequence = spriteSequence(sprite, play)
+  let start: { x: number; y: number }
+  let keyframesCss = ''
+  let animationCss = 'none'
+  if (sequence) {
+    start = offset(sequence.cells[0] ?? { row: 0, column: 0 })
+    if (sequence.cells.length > 1) {
+      const cellsKey = sequence.cells.map((c) => `${c.row}x${c.column}`).join('-')
+      ;({ keyframesCss, animationCss } = buildSpriteSequenceCss({
+        keyframesId: `${baseId}-seq-${cellsKey}-${restartKey}`,
+        offsets: sequence.cells.map(offset),
+        holdsMs: sequence.holdsMs
+      }))
+    }
+  } else {
+    const name = play.kind === 'loop' ? play.row : undefined
+    const anim =
+      (name && sprite.animations?.[name]) ||
+      (sprite.defaultAnimation && sprite.animations?.[sprite.defaultAnimation]) ||
+      (sprite.animations ? Object.values(sprite.animations)[0] : undefined)
+    const row = anim?.row ?? 0
+    // steps(0) is invalid CSS; tolerate empty/invalid manifests with at least one frame.
+    const frames = Math.max(1, anim?.frames ?? sprite.columns ?? 1)
+    start = offset({ row, column: 0 })
+    // Key by resolved track/grab generation so actual changes restart, but same-row fallbacks do not.
+    ;({ keyframesCss, animationCss } = buildSpriteAnimationCss({
+      keyframesId: `${baseId}-${row}-${frames}-${restartKey}`,
+      frames,
+      fps: sprite.fps,
+      frameWidth: sprite.frameWidth,
+      scale,
+      rowOffsetY: start.y,
+      frameDurationsMs: anim?.frameDurationsMs
+    }))
+  }
   return (
     <>
-      <style>{keyframesCss}</style>
+      {keyframesCss ? <style>{keyframesCss}</style> : null}
       <div
         style={{
-          width: renderedW,
-          height: renderedH,
+          width: sprite.frameWidth * scale,
+          height: sprite.frameHeight * scale,
           backgroundImage: `url(${url})`,
           backgroundRepeat: 'no-repeat',
-          backgroundSize: `${bgW}px ${bgH}px`,
-          backgroundPosition: `${startX}px ${startY}px`,
+          backgroundSize: `${sprite.sheetWidth * scale}px ${sprite.sheetHeight * scale}px`,
+          backgroundPosition: `${start.x}px ${start.y}px`,
           imageRendering: 'pixelated',
           animation: animationCss,
           animationPlayState: animate ? 'running' : 'paused'

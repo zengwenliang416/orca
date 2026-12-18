@@ -2,6 +2,7 @@ import claudeUrl from '../../../../../resources/claude.webp?url'
 import opencodeUrl from '../../../../../resources/opencode.webp?url'
 import gremlinUrl from '../../../../../resources/gremlin.webp?url'
 import { translate } from '@/i18n/i18n'
+import type { CustomPetSprite } from '../../../../shared/pets/codex-pet-sprite-defaults'
 import {
   DEFAULT_PET_ID,
   GREMLIN_PET_ID,
@@ -16,6 +17,9 @@ export type BundledPet = {
   id: BundledPetId
   label: string
   url: string
+  /** The sheet's layout when `url` is an atlas (build one with codexV2Sprite for a Codex v2 sheet); absent for a
+   *  single image or animated image. */
+  sprite?: CustomPetSprite
 }
 
 export const BUNDLED_PETS: readonly BundledPet[] = [
