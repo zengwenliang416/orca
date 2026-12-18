@@ -8,10 +8,10 @@ it('keeps glass within bounds, refuses anything else when authoring, and reads i
   expect(
     parsePluginAppThemeArtifact(JSON.stringify({ base: 'dark', tokens: TOKENS }))
   ).not.toHaveProperty('glass')
-  for (const glass of [{ blur: 0, tint: 0.6 }, { blur: 32, tint: 1 }, {}]) {
+  for (const glass of [{ blur: 0, tint: 0.5 }, { blur: 32, tint: 1 }, {}]) {
     expect(parsePluginAppThemeArtifact(theme(glass), 'strict').glass).toEqual(glass)
   }
-  for (const glass of [{ tint: 0.59 }, { tint: 1.1 }, { blur: -1 }, { blur: 33 }, { opacity: 1 }]) {
+  for (const glass of [{ tint: 0.49 }, { tint: 1.1 }, { blur: -1 }, { blur: 33 }, { opacity: 1 }]) {
     expect(() => parsePluginAppThemeArtifact(theme(glass), 'strict')).toThrow()
   }
   expect(parsePluginAppThemeArtifact(theme({ blur: 99, tint: 0.8, later: 1 })).glass).toEqual({

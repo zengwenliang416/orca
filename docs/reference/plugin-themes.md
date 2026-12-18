@@ -207,8 +207,8 @@ the background through (Orca Custom 1.4.312 and later; official Orca ignores the
   the chat canvas, the person's message bubbles, the composer and the left and right sidebars
   paint their usual colors at `tint` over the background, and the chat canvas and the sidebars
   blur what is behind them by `blur` pixels.
-- `tint` (0.6 to 1, default 0.75) is how much of each surface's own color covers the background;
-  1 is opaque. The floor keeps most of each surface's color; still check text contrast over your
+- `tint` (0.5 to 1, default 0.75) is how much of each surface's own color covers the background;
+  1 is opaque. The floor keeps at least half of each surface's color; still check text contrast over your
   brightest frame, since a light theme over a dark frame, or the reverse, loses contrast first.
 - `blur` (0 to 32, default 12) is the blur radius in pixels.
 - Code blocks, cards, menus and dialogs stay as they are. A chat split beside terminals in one tab
