@@ -11,6 +11,7 @@ type FakeSession = {
   toolName?: string
   reply?: string
   endedAgoMs?: number
+  succeeded?: boolean
 }
 
 const WIDE: PetPerchRect = { left: 40, top: 300, width: 640 }
@@ -32,7 +33,16 @@ function statuses(sessions: FakeSession[]) {
           stateStartedAt: now - (session.endedAgoMs ?? 0),
           stateHistory: [],
           ...(session.toolName ? { toolName: session.toolName } : {}),
-          ...(session.reply ? { lastAssistantMessage: session.reply } : {})
+          ...(session.reply ? { lastAssistantMessage: session.reply } : {}),
+          ...(session.succeeded
+            ? {
+                mainAgent: {
+                  state: 'done' as const,
+                  outcome: 'success' as const,
+                  stateStartedAt: now
+                }
+              }
+            : {})
         }
       ]
     })
@@ -103,7 +113,7 @@ export const claudeSingingCodexReview = petScene({
 const threeKinds: FakeSession[] = [
   { agentType: 'claude', state: 'working', toolName: 'Bash' },
   { agentType: 'codex', state: 'working', toolName: 'Read' },
-  { agentType: 'gemini', state: 'done' }
+  { agentType: 'gemini', state: 'done', succeeded: true }
 ]
 
 export const threeKindsGeminiJustFinished = petScene({ sessions: threeKinds })
@@ -116,3 +126,14 @@ export const inactiveWindowStandsStill = petScene({
 })
 
 export const floatingAfterDrag = petScene({ sessions: threeKinds.slice(0, 2), perched: false })
+
+export const oneRunnerRoundTrip = petScene({
+  sessions: [{ agentType: 'claude', state: 'working', toolName: 'Edit' }]
+})
+
+export const runnerMeetsThinker = petScene({
+  sessions: [
+    { agentType: 'claude', state: 'working', toolName: 'Edit' },
+    { agentType: 'codex', state: 'working', toolName: 'Read' }
+  ]
+})

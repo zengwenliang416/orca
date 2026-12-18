@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { agentHostName } from '../../../../shared/agent-launch/catalog/agent-host-name'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { usePetUrl } from './usePetUrl'
@@ -26,6 +26,10 @@ import {
 } from './usePetOverlayPosition'
 import { DetectedSpriteFrame, SpriteFrame } from './pet-sprite-frames'
 import { usePetPerchedPointer, type PetSlot } from './use-pet-composer-perch'
+import { useWindowActive } from '@/lib/window-activity/use-window-active'
+import type { PetPerchRect } from './pet-composer-perch'
+import { createPetTroupeClock, type PetTroupeClock } from './pet-troupe-clock'
+import { PET_TROUPE_GAP_PX } from './pet-troupe'
 
 function useDocumentVisible(): boolean {
   const [visible, setVisible] = useState(() =>
@@ -48,8 +52,11 @@ type PetActorProps = {
   activity: PetAgentActivity
   slot: PetSlot
   dropped: PetOverlayPosition
-  documentVisible: boolean
-  reducedMotion: boolean
+  perchRect: PetPerchRect | null
+  clock: PetTroupeClock
+  // A hidden page, an inactive window or reduced motion hold every pet still in its pose.
+  motionAllowed: boolean
+  labelMaxWidth: number
   // Counts this pet's drag in and out, so the dropped position persists only once no pet is being dragged.
   setDraggingCount: Dispatch<SetStateAction<number>>
 }
@@ -60,22 +67,24 @@ function PetActor({
   activity,
   slot,
   dropped,
-  documentVisible,
-  reducedMotion,
+  perchRect,
+  clock,
+  motionAllowed,
+  labelMaxWidth,
   setDraggingCount
 }: PetActorProps): React.JSX.Element {
   const t = useTranslate()
   const chosenSize = useAppStoreKey('petSize')
   const { url, sprite, detected } = usePetUrl(petId)
   const rows = new Set(Object.keys(sprite?.animations ?? {}))
-  const { size, laneWidth, stride, windowActive, pointer, spriteRef } = usePetPerchedPointer({
+  const { size, stride, pointer, perched, overlayRef, spriteRef, labelRef } = usePetPerchedPointer({
     size: chosenSize,
     activity,
     slot,
     directional: petSheetIsDirectional(rows),
     dropped,
-    documentVisible,
-    reducedMotion
+    perchRect,
+    clock
   })
   const { position, dragging, dragAnimation, hovering, dragGeneration, handlers } = pointer
 
@@ -87,8 +96,6 @@ function PetActor({
     return () => setDraggingCount((count) => count - 1)
   }, [dragging, setDraggingCount])
 
-  // An inactive window, a hidden page or reduced motion hold every pet still in its pose.
-  const motionAllowed = documentVisible && !reducedMotion && windowActive
   // Stationary/vertical grabs pause at frame 0; horizontal drags animate running rows, while body motion always pauses.
   const spriteAnimate = motionAllowed && (!dragging || dragAnimation !== null)
   // On the walk the stride moves the body, and a stop holds it still; otherwise the activity moves it.
@@ -138,13 +145,16 @@ function PetActor({
   return (
     // Only the content-fit wrapper takes pointer events so empty overlay space cannot block app chrome.
     <div
+      ref={overlayRef}
       aria-hidden
       className="pointer-events-none fixed z-40"
       data-pet-agent-type={agentType ?? ''}
       data-pet-activity={activity}
+      data-pet-stride={stride.moving ? 'walk' : (stride.pause ?? '')}
       style={{
-        left: position.x,
-        top: position.y,
+        // Perched, the troupe clock moves the overlay by transform alone.
+        left: perched ? 0 : position.x,
+        top: perched ? 0 : position.y,
         width: size,
         height: size
       }}
@@ -218,11 +228,14 @@ function PetActor({
             </div>
           </div>
           {label !== null || badge !== null ? (
-            <div className="pointer-events-none absolute bottom-full left-1/2 mb-0.5 flex -translate-x-1/2 items-center gap-0.5">
+            <div
+              ref={labelRef}
+              className="pointer-events-none absolute bottom-full left-1/2 mb-0.5 flex -translate-x-1/2 items-center gap-0.5"
+            >
               {label !== null ? (
                 <span
                   className="truncate rounded-sm border border-border/60 bg-background/85 px-1 text-[10px] leading-4 text-muted-foreground"
-                  style={{ maxWidth: laneWidth ?? Math.max(size, 48) }}
+                  style={{ maxWidth: labelMaxWidth }}
                 >
                   {label}
                 </span>
@@ -247,9 +260,35 @@ function PetActor({
 
 const LONE_PET = [{ agentType: null, activity: 'idle' as const }]
 
+function newestPerchRect(rects: Readonly<Record<string, PetPerchRect>>): PetPerchRect | null {
+  return Object.values(rects).at(-1) ?? null
+}
+
+const browserClockHost = {
+  now: () => performance.now(),
+  random: Math.random,
+  requestFrame: (callback: (now: number) => void) => requestAnimationFrame(callback),
+  cancelFrame: (handle: number) => cancelAnimationFrame(handle),
+  setTimer: (callback: () => void, ms: number) => setTimeout(callback, ms),
+  clearTimer: (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle)
+}
+
 export function PetOverlay(): React.JSX.Element {
   const documentVisible = useDocumentVisible()
   const reducedMotion = usePrefersReducedMotion()
+  const windowActive = useWindowActive(true)
+  const motionAllowed = documentVisible && !reducedMotion && windowActive
+  const perchOn = useAppStoreKey('petPerchOnComposer')
+  const newestRect = useAppStoreKey('petPerchComposerRects', newestPerchRect)
+  const perchRect = perchOn ? newestRect : null
+  const [clock] = useState(() => createPetTroupeClock(browserClockHost))
+  useEffect(() => clock.dispose, [clock])
+  useLayoutEffect(() => {
+    clock.setStage(perchRect)
+  }, [clock, perchRect])
+  useLayoutEffect(() => {
+    clock.setMotion(motionAllowed)
+  }, [clock, motionAllowed])
   const size = useAppStoreKey('petSize')
   const roster = usePetAgentRoster()
   const dropped = usePetOverlayPosition(size)
@@ -282,10 +321,16 @@ export function PetOverlay(): React.JSX.Element {
           agentType={actor.agentType}
           petId={(actor.agentType !== null && petIds.get(actor.agentType)) || petId}
           activity={actor.activity}
-          slot={{ index, count: actors.length }}
+          slot={{ key: actor.agentType ?? 'claude', index, count: actors.length }}
           dropped={dropped}
-          documentVisible={documentVisible}
-          reducedMotion={reducedMotion}
+          perchRect={perchRect}
+          clock={clock}
+          motionAllowed={motionAllowed}
+          labelMaxWidth={
+            perchRect
+              ? Math.max(24, Math.floor(perchRect.width / actors.length) - PET_TROUPE_GAP_PX)
+              : Math.max(size, 48)
+          }
           setDraggingCount={setDraggingCount}
         />
       ))}
