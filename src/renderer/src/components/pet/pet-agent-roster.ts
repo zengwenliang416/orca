@@ -18,6 +18,7 @@ export type PetAgentActivity =
   | 'waiting'
   | 'review'
   | 'dancing'
+  | 'failed'
 
 export const PET_DANCE_MS = 4000
 /** A working kind holds its pose at least this long, so quick tool switches do not flicker it. */
@@ -46,15 +47,16 @@ export function petToolActs(toolName: string): boolean {
   return ACTING_TOOL.test(toolName)
 }
 
-// Waiting for the user first, then work in progress, then an unread finish.
+// Waiting for the user first, then work in progress, then an unread failure, then an unread finish.
 const ACTIVITY_RANK: Record<PetAgentActivity, number> = {
   idle: 0,
   review: 1,
   dancing: 2,
-  thinking: 3,
-  singing: 4,
-  running: 5,
-  waiting: 6
+  failed: 3,
+  thinking: 4,
+  singing: 5,
+  running: 6,
+  waiting: 7
 }
 
 const WORKING: ReadonlySet<PetAgentActivity> = new Set(['thinking', 'singing', 'running'])
@@ -66,6 +68,11 @@ function turnSucceeded(entry: AgentStatusEntry): boolean {
     entry.interrupted !== true &&
     entry.sessionBoundary !== true
   )
+}
+
+/** Only a turn the provider marks a failure counts; an interrupted or unconfirmed end is not one. */
+function turnFailed(entry: AgentStatusEntry): boolean {
+  return entry.mainAgent?.outcome === 'failure'
 }
 
 /** A session's reply text as last seen, and when it last grew. */
@@ -107,6 +114,9 @@ export function petSessionActivity(
   // Same unread rule as the dashboard and Dock, so a viewed completion stops its review.
   if (!isAgentTurnUnacknowledged(acknowledgedAt, agentAttentionTurnAt(entry))) {
     return result('idle')
+  }
+  if (turnFailed(entry)) {
+    return result('failed')
   }
   const endedAt = entry.turnEndedAt ?? mainAgentDoneAt(entry) ?? entry.stateStartedAt
   const danceEndsAt = endedAt + PET_DANCE_MS

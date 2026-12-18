@@ -87,3 +87,39 @@ function stepEndStops(
   }
   return stops
 }
+
+/** Cells each held for their time, played once and left on the last; offsets are drawn background positions. */
+export function buildSpriteSequenceCss({
+  keyframesId,
+  offsets,
+  holdsMs
+}: {
+  keyframesId: string
+  offsets: readonly { x: number; y: number }[]
+  holdsMs: readonly number[]
+}): SpriteAnimationCss {
+  const name = `pet-${keyframesId}`
+  const holds = offsets.map((_, index) => clampHold(holdsMs[index]))
+  const totalMs = holds.reduce((sum, ms) => sum + ms, 0)
+  const stops: string[] = []
+  let elapsedMs = 0
+  offsets.forEach(({ x, y }, index) => {
+    stops.push(
+      `${+((elapsedMs / totalMs) * 100).toFixed(4)}% { background-position: ${x}px ${y}px; }`
+    )
+    elapsedMs += holds[index]
+  })
+  // An explicit end stop, or forwards fill would settle on the element's own position (the first cell).
+  const last = offsets.at(-1) ?? { x: 0, y: 0 }
+  stops.push(`100% { background-position: ${last.x}px ${last.y}px; }`)
+  return {
+    keyframesCss: `@keyframes ${name} { ${stops.join(' ')} }`,
+    animationCss: `${name} ${totalMs / 1000}s step-end 1 forwards`
+  }
+}
+
+function clampHold(ms: number | undefined): number {
+  return ms !== undefined && Number.isFinite(ms) && ms > 0
+    ? Math.min(ms, MAX_FRAME_DURATION_MS)
+    : 100
+}

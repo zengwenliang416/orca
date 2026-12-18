@@ -12,7 +12,7 @@ import {
   selectPetAgentRoster,
   type PetAgentGroup
 } from './pet-agent-roster'
-import { petStrideAnimation } from './pet-agent-state'
+import { petStrideAnimation, type PetStride } from './pet-agent-state'
 
 const NOW = 10_000
 
@@ -50,6 +50,27 @@ function roster(
 const succeeded = {
   mainAgent: { state: 'done' as const, outcome: 'success' as const, stateStartedAt: NOW }
 }
+
+describe('selectPetAgentRoster failure', () => {
+  const failed = {
+    mainAgent: { state: 'done' as const, outcome: 'failure' as const, stateStartedAt: NOW }
+  }
+
+  it('shows an unread failed turn as failed until it is acknowledged', () => {
+    expect(roster([done('a', failed)])).toEqual(['claude:failed'])
+    expect(roster([done('a', failed)], { a: NOW })).toEqual(['claude:idle'])
+    expect(
+      roster([done('a', { mainAgent: { ...failed.mainAgent, outcome: 'interruption' } })])
+    ).toEqual(['claude:review'])
+  })
+
+  it('ranks a failure above a finish but below work in progress', () => {
+    expect(roster([done('a', failed), done('b')])).toEqual(['claude:failed'])
+    expect(roster([done('a', failed), entry('b', 'working', { toolName: 'Bash' })])).toEqual([
+      'claude:running'
+    ])
+  })
+})
 
 describe('selectPetAgentRoster acknowledgement', () => {
   it('jumps only for finished turns the user has not acknowledged', () => {
@@ -148,13 +169,6 @@ describe('session activity', () => {
     expect(roster([done('a', { ...succeeded, interrupted: true })], {}, NOW + 1)).toEqual([
       'claude:review'
     ])
-    expect(
-      roster(
-        [done('a', { mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: NOW } })],
-        {},
-        NOW + 1
-      )
-    ).toEqual(['claude:review'])
     expect(roster([done('a')], { a: NOW }, NOW + 1)).toEqual(['claude:idle'])
   })
 
@@ -225,80 +239,110 @@ describe('session activity', () => {
 })
 
 describe('petStrideAnimation', () => {
-  const plain = new Set<string>()
-  const codexSheet = new Set([
+  const plain = { rows: new Set<string>(), look: null }
+  const codexRows = new Set([
     'idle',
     'running',
     'running-left',
     'running-right',
     'waving',
     'waiting',
-    'jumping'
+    'jumping',
+    'failed'
   ])
-  const walking = (facing: 'left' | 'right') => ({ facing, moving: true, pause: null, hopMs: null })
-  const standing = (facing: 'left' | 'right') => ({
-    facing,
-    moving: false,
-    pause: null,
-    hopMs: null
+  const codexSheet = { rows: codexRows, look: null }
+  const v2Sheet = { rows: codexRows, look: { directions: { firstRow: 9, count: 16 }, columns: 8 } }
+  const stride = (
+    facing: 'left' | 'right',
+    moving: boolean,
+    pause: PetStride['pause'] = null
+  ): PetStride => ({ facing, moving, pause, hopMs: null })
+  const loop = (row: string) => ({ kind: 'loop', row })
+
+  it('walks on the running-left/right rows unmirrored when the sheet has them, mirrored otherwise', () => {
+    for (const sheet of [codexSheet, v2Sheet]) {
+      expect(petStrideAnimation('idle', stride('left', true), sheet)).toEqual({
+        play: loop('running-left'),
+        mirrored: false
+      })
+      expect(petStrideAnimation('running', stride('right', true), sheet)).toEqual({
+        play: loop('running-right'),
+        mirrored: false
+      })
+    }
+    expect(
+      petStrideAnimation('running', stride('left', true), {
+        rows: new Set(['idle', 'running']),
+        look: null
+      })
+    ).toEqual({ play: loop('running'), mirrored: true })
+    expect(petStrideAnimation('idle', stride('left', true), plain)).toEqual({
+      play: loop('idle'),
+      mirrored: true
+    })
   })
 
-  it('faces the way it walks: directional rows on sheets that have them, a mirror otherwise', () => {
-    expect(petStrideAnimation('idle', walking('left'), codexSheet)).toEqual({
-      row: 'running-left',
+  it('turns through the old side glance, the front idle frame and the new side glance, then holds the new glance', () => {
+    expect(petStrideAnimation('idle', stride('left', false, 'turn'), v2Sheet)).toEqual({
+      play: {
+        kind: 'sequence',
+        cells: [
+          { row: 9, column: 4 },
+          { row: 0, column: 0 },
+          { row: 10, column: 4 }
+        ],
+        holdsMs: [107, 107, 106]
+      },
       mirrored: false
     })
-    expect(petStrideAnimation('idle', walking('right'), codexSheet)).toEqual({
-      row: 'running-right',
+    expect(petStrideAnimation('idle', stride('right', false, 'turn'), v2Sheet).play).toMatchObject({
+      cells: [
+        { row: 10, column: 4 },
+        { row: 0, column: 0 },
+        { row: 9, column: 4 }
+      ]
+    })
+    expect(petStrideAnimation('idle', stride('right', false, 'settle'), v2Sheet)).toEqual({
+      play: { kind: 'still', cell: { row: 9, column: 4 } },
       mirrored: false
     })
-    expect(petStrideAnimation('running', walking('left'), new Set(['idle', 'running']))).toEqual({
-      row: 'running',
+    expect(petStrideAnimation('idle', stride('left', false, 'turn'), codexSheet)).toEqual({
+      play: loop('idle'),
+      mirrored: false
+    })
+    expect(petStrideAnimation('idle', stride('left', false, 'turn'), plain)).toEqual({
+      play: loop('idle'),
       mirrored: true
-    })
-    expect(petStrideAnimation('idle', walking('left'), plain)).toEqual({
-      row: 'idle',
-      mirrored: true
-    })
-    expect(petStrideAnimation('idle', walking('right'), plain)).toEqual({
-      row: 'idle',
-      mirrored: false
     })
   })
 
-  it('keeps facing while standing and plays each activity pose', () => {
-    expect(petStrideAnimation('waiting', standing('left'), plain)).toEqual({
-      row: 'waiting',
+  it('plays the failed row once and holds it, and each other activity pose on loop', () => {
+    expect(petStrideAnimation('failed', stride('right', false), v2Sheet).play).toEqual({
+      kind: 'once',
+      row: 'failed'
+    })
+    expect(petStrideAnimation('waiting', stride('left', false), plain)).toEqual({
+      play: loop('waiting'),
       mirrored: true
     })
-    expect(petStrideAnimation('singing', standing('right'), plain).row).toBe('idle')
-    expect(petStrideAnimation('review', standing('right'), plain).row).toBe('review')
-    expect(petStrideAnimation('dancing', standing('right'), plain).row).toBe('waving')
-    expect(petStrideAnimation('thinking', standing('right'), plain).row).toBe('idle')
+    expect(petStrideAnimation('review', stride('right', false), plain).play).toEqual(loop('review'))
+    expect(petStrideAnimation('dancing', stride('right', false), plain).play).toEqual(
+      loop('waving')
+    )
+    expect(petStrideAnimation('thinking', stride('right', false), plain).play).toEqual(loop('idle'))
   })
 
   it('stretches with the waving row when the sheet has one and glances along a directional row', () => {
-    expect(
-      petStrideAnimation(
-        'idle',
-        { facing: 'right', moving: false, pause: 'stretch', hopMs: null },
-        codexSheet
-      ).row
-    ).toBe('waving')
-    expect(
-      petStrideAnimation(
-        'idle',
-        { facing: 'right', moving: false, pause: 'stretch', hopMs: null },
-        plain
-      ).row
-    ).toBe('idle')
-    expect(
-      petStrideAnimation(
-        'idle',
-        { facing: 'left', moving: false, pause: 'look', hopMs: null },
-        codexSheet
-      )
-    ).toEqual({ row: 'running-left', mirrored: false })
+    expect(petStrideAnimation('idle', stride('right', false, 'stretch'), codexSheet).play).toEqual(
+      loop('waving')
+    )
+    expect(petStrideAnimation('idle', stride('right', false, 'stretch'), plain).play).toEqual(
+      loop('idle')
+    )
+    expect(petStrideAnimation('idle', stride('left', false, 'look'), codexSheet)).toEqual({
+      play: loop('running-left'),
+      mirrored: false
+    })
   })
 })
 

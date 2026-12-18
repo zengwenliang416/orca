@@ -30,7 +30,9 @@ const ACTIVITY_MOTION: Record<PetAgentActivity, string | null> = {
   waiting: 'pet-lookup 0.7s ease-out 1',
   // One hop to announce the finish, then still; the badge keeps it marked.
   review: 'pet-hop 0.6s ease-out 1',
-  dancing: 'pet-dance 0.8s ease-in-out infinite'
+  dancing: 'pet-dance 0.8s ease-in-out infinite',
+  // Its failed row plays once and holds; the badge keeps it marked.
+  failed: null
 }
 
 export function petActivityMotion(activity: PetAgentActivity): string | null {
@@ -45,7 +47,8 @@ const ACTIVITY_BADGE: Record<PetAgentActivity, string | null> = {
   singing: '♪',
   waiting: '!',
   review: '✓',
-  dancing: '✦'
+  dancing: '✦',
+  failed: '✗'
 }
 
 export function petActivityBadge(activity: PetAgentActivity): string | null {
