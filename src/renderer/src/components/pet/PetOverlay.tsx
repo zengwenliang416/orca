@@ -1,204 +1,31 @@
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type Dispatch,
-  type SetStateAction
-} from 'react'
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { agentHostName } from '../../../../shared/agent-launch/catalog/agent-host-name'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { usePetUrl } from './usePetUrl'
-import type { DetectedSpriteCacheEntry } from './pet-blob-cache'
-import type { CustomPet } from '../../../../shared/pets/pet-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
-  petActivityAnimation,
-  resolvePetAnimationName,
-  type PetAnimationName
+  petSheetIsDirectional,
+  petStrideAnimation,
+  resolvePetAnimationName
 } from './pet-agent-state'
+import { usePetFootInset } from './pet-foot-inset'
 import { PET_UNKNOWN_AGENT_TYPE, type PetAgentActivity } from './pet-agent-roster'
 import { usePetAgentRoster } from './use-pet-agent-roster'
 import { petIdsForAgentTypes } from './pet-agent-pairing'
 import {
   PET_MOTION_KEYFRAMES_CSS,
   petActivityBadge,
-  petActivityMotion
+  petActivityMotion,
+  petStrideMotion
 } from './pet-activity-motion'
 import {
   saveStoredPosition,
   usePetOverlayPosition,
   type PetOverlayPosition
 } from './usePetOverlayPosition'
-import { buildSpriteAnimationCss } from './sprite-animation-css'
+import { DetectedSpriteFrame, SpriteFrame } from './pet-sprite-frames'
 import { usePetPerchedPointer, type PetSlot } from './use-pet-composer-perch'
-
-type Sprite = NonNullable<CustomPet['sprite']>
-
-// Step backgrounds across the resolved sprite row; pixelated rendering keeps fractional-scale edges crisp.
-function SpriteFrame({
-  url,
-  sprite,
-  animate,
-  maxSize,
-  animationName,
-  restartKey
-}: {
-  url: string
-  sprite: Sprite
-  animate: boolean
-  maxSize: number
-  animationName: PetAnimationName
-  // Include in keyframes identity to restart same-row grabs at frame 0.
-  restartKey: number
-}): React.JSX.Element {
-  const baseId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
-  const anim =
-    sprite.animations?.[animationName] ||
-    (sprite.defaultAnimation && sprite.animations?.[sprite.defaultAnimation]) ||
-    (sprite.animations ? Object.values(sprite.animations)[0] : undefined)
-  const row = anim?.row ?? 0
-  // steps(0) is invalid CSS; tolerate empty/invalid manifests with at least one frame.
-  const frames = Math.max(1, anim?.frames ?? sprite.columns ?? 1)
-  // Key by resolved track/grab generation so actual changes restart, but same-row fallbacks do not.
-  const animKeyframesId = `${baseId}-${row}-${frames}-${restartKey}`
-  // Allow fractional scaling so oversized frames fit the overlay.
-  const scale = Math.min(maxSize / sprite.frameWidth, maxSize / sprite.frameHeight)
-  const renderedW = sprite.frameWidth * scale
-  const renderedH = sprite.frameHeight * scale
-  const bgW = sprite.sheetWidth * scale
-  const bgH = sprite.sheetHeight * scale
-  const startX = 0
-  const startY = -(row * sprite.frameHeight * scale)
-  const { keyframesCss, animationCss } = buildSpriteAnimationCss({
-    keyframesId: animKeyframesId,
-    frames,
-    fps: sprite.fps,
-    frameWidth: sprite.frameWidth,
-    scale,
-    rowOffsetY: startY,
-    frameDurationsMs: anim?.frameDurationsMs
-  })
-  return (
-    <>
-      <style>{keyframesCss}</style>
-      <div
-        style={{
-          width: renderedW,
-          height: renderedH,
-          backgroundImage: `url(${url})`,
-          backgroundRepeat: 'no-repeat',
-          backgroundSize: `${bgW}px ${bgH}px`,
-          backgroundPosition: `${startX}px ${startY}px`,
-          imageRendering: 'pixelated',
-          animation: animationCss,
-          animationPlayState: animate ? 'running' : 'paused'
-        }}
-      />
-    </>
-  )
-}
-
-// Without manifest dimensions, draw detected irregular frames on canvas and pause rAF for hidden/reduced-motion views.
-function DetectedSpriteFrame({
-  detected,
-  animate,
-  maxSize
-}: {
-  detected: DetectedSpriteCacheEntry
-  animate: boolean
-  maxSize: number
-}): React.JSX.Element {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const frameIndexRef = useRef(0)
-  const lastTimeRef = useRef(0)
-  const fps = detected.fps > 0 ? detected.fps : 8
-
-  // Use one footprint for the largest scaled frame so the hit area hugs the pet without per-frame jitter.
-  const { footprintW, footprintH } = useMemo(() => {
-    let w = 0
-    let h = 0
-    for (const f of detected.frames) {
-      const s = Math.min(maxSize / f.w, maxSize / f.h)
-      w = Math.max(w, f.w * s)
-      h = Math.max(h, f.h * s)
-    }
-    return { footprintW: Math.max(1, Math.round(w)), footprintH: Math.max(1, Math.round(h)) }
-  }, [detected, maxSize])
-
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) {
-      return
-    }
-    const ctx = canvas.getContext('2d')
-    if (!ctx) {
-      return
-    }
-    canvas.width = footprintW
-    canvas.height = footprintH
-    frameIndexRef.current = 0
-    lastTimeRef.current = 0
-    if (detected.frames.length === 0) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
-      return
-    }
-    let raf = 0
-    const draw = (): void => {
-      const f = detected.frames[frameIndexRef.current % detected.frames.length]
-      const bmp = detected.bitmaps[frameIndexRef.current % detected.bitmaps.length]
-      if (!f || !bmp) {
-        return
-      }
-      ctx.imageSmoothingEnabled = false
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
-      const scale = Math.min(maxSize / f.w, maxSize / f.h)
-      const w = f.w * scale
-      const h = f.h * scale
-      ctx.drawImage(bmp, (footprintW - w) / 2, (footprintH - h) / 2, w, h)
-    }
-    const tick = (now: number): void => {
-      const dt = now - lastTimeRef.current
-      if (dt >= 1000 / fps) {
-        lastTimeRef.current = now
-        frameIndexRef.current = (frameIndexRef.current + 1) % detected.frames.length
-        draw()
-      }
-      if (animate) {
-        raf = requestAnimationFrame(tick)
-      }
-    }
-    draw()
-    if (animate) {
-      lastTimeRef.current = performance.now()
-      raf = requestAnimationFrame(tick)
-    }
-    return () => {
-      if (raf) {
-        cancelAnimationFrame(raf)
-      }
-    }
-  }, [detected, animate, footprintW, footprintH, maxSize, fps])
-
-  useEffect(() => {
-    const canvas = canvasRef.current
-    return () => {
-      if (canvas) {
-        canvas.width = 0
-        canvas.height = 0
-      }
-    }
-  }, [])
-
-  return (
-    <canvas
-      ref={canvasRef}
-      style={{ width: footprintW, height: footprintH, imageRendering: 'pixelated' }}
-    />
-  )
-}
 
 function useDocumentVisible(): boolean {
   const [visible, setVisible] = useState(() =>
@@ -240,10 +67,12 @@ function PetActor({
   const t = useTranslate()
   const chosenSize = useAppStoreKey('petSize')
   const { url, sprite, detected } = usePetUrl(petId)
-  const { size, laneWidth, walkAnimation, pointer, spriteRef } = usePetPerchedPointer({
+  const rows = new Set(Object.keys(sprite?.animations ?? {}))
+  const { size, laneWidth, stride, windowActive, pointer, spriteRef } = usePetPerchedPointer({
     size: chosenSize,
     activity,
     slot,
+    directional: petSheetIsDirectional(rows),
     dropped,
     documentVisible,
     reducedMotion
@@ -258,16 +87,46 @@ function PetActor({
     return () => setDraggingCount((count) => count - 1)
   }, [dragging, setDraggingCount])
 
-  const motionAllowed = documentVisible && !reducedMotion
+  // An inactive window, a hidden page or reduced motion hold every pet still in its pose.
+  const motionAllowed = documentVisible && !reducedMotion && windowActive
   // Stationary/vertical grabs pause at frame 0; horizontal drags animate running rows, while body motion always pauses.
   const spriteAnimate = motionAllowed && (!dragging || dragAnimation !== null)
-  const motion = petActivityMotion(activity)
+  // On the walk the stride moves the body, and a stop holds it still; otherwise the activity moves it.
+  const motion = stride.moving || stride.pause !== null ? null : petActivityMotion(activity)
+  const strideMotion = petStrideMotion(activity, stride)
   const motionAnimate = motionAllowed && !dragging
-  const animationName = resolvePetAnimationName(petActivityAnimation(activity, walkAnimation), {
+  const strideAnimation = petStrideAnimation(activity, stride, rows)
+  const animationName = resolvePetAnimationName(strideAnimation.row, {
     dragging,
     dragAnimation,
     hovering
   })
+  const mirrored =
+    dragging && dragAnimation !== null
+      ? !petSheetIsDirectional(rows) && dragAnimation === 'running-left'
+      : strideAnimation.mirrored
+  const standRow = sprite?.animations?.[sprite.defaultAnimation ?? 'idle']?.row ?? 0
+  const footInset = usePetFootInset(
+    url,
+    sprite
+      ? {
+          x: 0,
+          y: standRow * sprite.frameHeight,
+          width: sprite.frameWidth,
+          height: sprite.frameHeight
+        }
+      : null
+  )
+  const drawnHeight = sprite
+    ? Math.min(size / sprite.frameWidth, size / sprite.frameHeight) * sprite.frameHeight
+    : footInset.natural && !detected
+      ? Math.min(
+          footInset.natural.height,
+          size,
+          (size * footInset.natural.height) / footInset.natural.width
+        )
+      : 0
+  const footInsetPx = Math.floor(footInset.fraction * drawnHeight)
   const badge = petActivityBadge(activity)
   const label =
     agentType === null
@@ -308,32 +167,55 @@ function PetActor({
             style={{
               // Play state rides in the shorthand: mixing it with a longhand misstyles a changed animation.
               animation: motion ? `${motion} ${motionAnimate ? 'running' : 'paused'}` : 'none',
-              transformOrigin: '50% 100%'
+              transformOrigin: '50% 100%',
+              // Transparent rows under the feet hang below the box, so the feet stand on the edge.
+              marginBottom: -footInsetPx
             }}
           >
-            {sprite ? (
-              // Remount per URL so pet changes cannot inherit the prior animation’s currentTime.
-              <SpriteFrame
-                key={url}
-                url={url}
-                sprite={sprite}
-                animate={spriteAnimate}
-                maxSize={size}
-                animationName={animationName}
-                restartKey={dragGeneration}
-              />
-            ) : detected ? (
-              <DetectedSpriteFrame detected={detected} animate={spriteAnimate} maxSize={size} />
-            ) : (
-              // Fit-content parents give max-full no fixed size; cap the image explicitly to preserve clamping bounds.
-              <img
-                src={url}
-                alt=""
-                className="max-h-full max-w-full object-contain"
-                style={{ maxWidth: size, maxHeight: size }}
-                draggable={false}
-              />
-            )}
+            <div
+              className="flex"
+              data-pet-facing={mirrored ? 'left' : 'right'}
+              style={{
+                transform: mirrored ? 'scaleX(-1)' : 'none',
+                // Turning narrows the pet through zero width to its mirror image.
+                transition: motionAllowed ? 'transform 260ms ease-in-out' : 'none'
+              }}
+            >
+              <div
+                className="flex"
+                style={{
+                  animation: strideMotion
+                    ? `${strideMotion} ${motionAnimate ? 'running' : 'paused'}`
+                    : 'none',
+                  transformOrigin: '50% 100%'
+                }}
+              >
+                {sprite ? (
+                  // Remount per URL so pet changes cannot inherit the prior animation’s currentTime.
+                  <SpriteFrame
+                    key={url}
+                    url={url}
+                    sprite={sprite}
+                    animate={spriteAnimate}
+                    maxSize={size}
+                    animationName={animationName}
+                    restartKey={dragGeneration}
+                  />
+                ) : detected ? (
+                  <DetectedSpriteFrame detected={detected} animate={spriteAnimate} maxSize={size} />
+                ) : (
+                  // Fit-content parents give max-full no fixed size; cap the image explicitly to preserve clamping bounds.
+                  <img
+                    // An animated image cannot pause, so a still of its first frame stands in while motion is held.
+                    src={spriteAnimate || !footInset.posterUrl ? url : footInset.posterUrl}
+                    alt=""
+                    className="max-h-full max-w-full object-contain"
+                    style={{ maxWidth: size, maxHeight: size }}
+                    draggable={false}
+                  />
+                )}
+              </div>
+            </div>
           </div>
           {label !== null || badge !== null ? (
             <div className="pointer-events-none absolute bottom-full left-1/2 mb-0.5 flex -translate-x-1/2 items-center gap-0.5">

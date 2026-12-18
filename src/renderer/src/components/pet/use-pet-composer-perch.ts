@@ -2,25 +2,28 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { useWindowActive } from '@/lib/window-activity/use-window-active'
-import type { PetDragAnimation } from './pet-agent-state'
 import type { PetAgentActivity } from './pet-agent-roster'
 import type { PetOverlayPosition } from './usePetOverlayPosition'
 import { usePetPointerInteraction, type PetPointerInteraction } from './usePetPointerInteraction'
 import {
-  PET_PERCH_INITIAL_WALK,
-  advancePetPerchWalk,
   petPerchFitSize,
-  petPerchGait,
   petPerchLane,
   petPerchPosition,
   petPerchTrackWidth,
-  petPerchWalkAnimation,
   shouldPetPerchWalk,
-  type PetPerchGait,
   type PetPerchRect,
-  type PetPerchWalk,
   type PetSpriteBox
 } from './pet-composer-perch'
+import {
+  advancePetPerchWalk,
+  petPerchGait,
+  petPerchInitialWalk,
+  petPerchMoving,
+  petPerchShownFacing,
+  type PetPerchGait,
+  type PetPerchWalk
+} from './pet-perch-walk'
+import type { PetStride } from './pet-agent-state'
 
 // A frame after a stall must not teleport the pet across the composer.
 const MAX_FRAME_DT_MS = 100
@@ -52,11 +55,13 @@ function newestPerchRect(rects: Readonly<Record<string, PetPerchRect>>): PetPerc
 
 // One rAF loop runs only while a gait is given; it is the walk's only writer and commits per whole pixel or phase change.
 function usePetPerchWalkLoop(
+  initial: PetPerchWalk,
   gait: PetPerchGait | null,
+  hops: boolean,
   trackPx: number,
   setWalk: Dispatch<SetStateAction<PetPerchWalk>>
 ): void {
-  const walkRef = useRef(PET_PERCH_INITIAL_WALK)
+  const walkRef = useRef(initial)
   useEffect(() => {
     if (!gait) {
       return
@@ -67,9 +72,14 @@ function usePetPerchWalkLoop(
     const tick = (now: number): void => {
       const dt = last === null ? 0 : Math.min(now - last, MAX_FRAME_DT_MS)
       last = now
-      const next = advancePetPerchWalk(walkRef.current, dt, trackPx, gait)
+      const next = advancePetPerchWalk(walkRef.current, dt, trackPx, gait, Math.random, hops)
       walkRef.current = next
-      if (next.target !== committed.target || Math.abs(next.t - committed.t) * trackPx >= 1) {
+      if (
+        next.pause !== committed.pause ||
+        next.target !== committed.target ||
+        petPerchShownFacing(next) !== petPerchShownFacing(committed) ||
+        Math.abs(next.t - committed.t) * trackPx >= 1
+      ) {
         committed = next
         setWalk(next)
       }
@@ -80,7 +90,7 @@ function usePetPerchWalkLoop(
       cancelAnimationFrame(raf)
       setWalk(walkRef.current)
     }
-  }, [gait, trackPx, setWalk])
+  }, [gait, hops, trackPx, setWalk])
 }
 
 /** This pet's place among the pets shown together, in roster order. */
@@ -93,8 +103,10 @@ export type PetPerchedPointer = {
   size: number
   // Width of this pet's stretch of the edge while perched, so its label stays inside it; null when floating.
   laneWidth: number | null
-  // The running row while walking the edge; null otherwise.
-  walkAnimation: PetDragAnimation
+  // How the pet carries itself on the edge: the way it faces, whether it is walking, and what it stops to do.
+  stride: PetStride
+  // Main's report that this window is in front; motion pauses while it is not.
+  windowActive: boolean
   pointer: PetPointerInteraction & { position: { x: number; y: number } }
   // Attach to the drawn sprite box so the perch stands the sprite, not its overlay square, on the edge.
   spriteRef: (element: HTMLElement | null) => void
@@ -107,6 +119,7 @@ export function usePetPerchedPointer({
   size: chosenSize,
   activity,
   slot,
+  directional,
   dropped,
   documentVisible,
   reducedMotion
@@ -114,6 +127,8 @@ export function usePetPerchedPointer({
   size: number
   activity: PetAgentActivity
   slot: PetSlot
+  // The sprite shows direction through running-left/right rows; other pets hop along instead of gliding.
+  directional: boolean
   dropped: PetOverlayPosition
   documentVisible: boolean
   reducedMotion: boolean
@@ -126,7 +141,8 @@ export function usePetPerchedPointer({
   const [measuredSprite, spriteRef] = usePetSpriteBox()
   const sprite = measuredSprite ?? { width: size, height: size }
   const trackPx = lane ? petPerchTrackWidth(lane, sprite) : 0
-  const [walk, setWalk] = useState(PET_PERCH_INITIAL_WALK)
+  const [initialWalk] = useState(() => petPerchInitialWalk(slot.index))
+  const [walk, setWalk] = useState(initialWalk)
   const offsetX = slot.index * chosenSize
   const position = lane
     ? petPerchPosition(lane, size, sprite, walk.t)
@@ -137,7 +153,7 @@ export function usePetPerchedPointer({
     }
     dropped.moveTo({ x: next.x + offsetX, y: next.y })
   })
-  const windowActive = useWindowActive(perchRect !== null)
+  const windowActive = useWindowActive(true)
   const walking =
     lane !== null &&
     shouldPetPerchWalk({
@@ -149,12 +165,19 @@ export function usePetPerchedPointer({
       reducedMotion,
       trackPx
     })
-  usePetPerchWalkLoop(walking ? petPerchGait(activity) : null, trackPx, setWalk)
+  const gait = walking ? petPerchGait(activity) : null
+  usePetPerchWalkLoop(initialWalk, gait, !directional, trackPx, setWalk)
   return {
     perchRect,
     size,
     laneWidth: lane ? Math.floor(lane.width) : null,
-    walkAnimation: walking ? petPerchWalkAnimation(walk) : null,
+    stride: {
+      facing: lane ? petPerchShownFacing(walk) : 'right',
+      moving: walking && petPerchMoving(walk),
+      pause: walking ? walk.pause : null,
+      hopMs: gait && !directional ? gait.hopMs : null
+    },
+    windowActive,
     pointer: { ...pointer, position },
     spriteRef
   }
