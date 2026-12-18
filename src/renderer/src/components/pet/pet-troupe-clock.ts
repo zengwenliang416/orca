@@ -4,6 +4,7 @@ import {
   petTroupeHasRoom,
   petTroupeMoving,
   petTroupeNextChangeMs,
+  petTroupeObstacleSpecs,
   type PetTroupeMember,
   type PetTroupeSpec
 } from './pet-troupe'
@@ -12,8 +13,13 @@ import { placePetTroupe } from './pet-troupe-placement'
 /** How a pet stands on the edge, which its actor renders: the way it faces, whether it walks, what it stops for. */
 export type PetTroupePose = { facing: PetFacing; moving: boolean; pause: PetPerchPause | null }
 
-/** The edge with its top, which places the pets vertically. */
-export type PetTroupeStage = { left: number; top: number; width: number }
+/** The edge with its top, which places the pets vertically, and the stretches things float over. */
+export type PetTroupeStage = {
+  left: number
+  top: number
+  width: number
+  obstacles: readonly { left: number; right: number }[]
+}
 
 /** A pet's part in the troupe: its order, spec and drawn geometry, where to write its position, and how to tell its
  *  actor about a new pose. */
@@ -177,7 +183,7 @@ export function createPetTroupeClock<Timer>(host: PetTroupeClockHost<Timer>): Pe
     const ordered = [...casts.entries()].sort((a, b) => a[1].order - b[1].order)
     const placed = placePetTroupe(
       members,
-      ordered.map(([, cast]) => cast.spec),
+      [...ordered.map(([, cast]) => cast.spec), ...petTroupeObstacleSpecs(stage.obstacles)],
       stage,
       host.random
     )

@@ -28,11 +28,15 @@ it('defaults perching off, persists the toggle, and restores it on hydration', (
 it('keeps one composer edge per pane and drops it on unregister', () => {
   stubUiSet()
   const store = createUIStore()
-  const edge = { left: 10, top: 400, width: 300 }
+  const edge = { left: 10, top: 400, width: 300, obstacles: [] }
   store.getState().setPetPerchComposerRect('tab-1:leaf-1', edge)
   const registered = store.getState().petPerchComposerRects
-  store.getState().setPetPerchComposerRect('tab-1:leaf-1', { ...edge })
+  store.getState().setPetPerchComposerRect('tab-1:leaf-1', { ...edge, obstacles: [] })
   expect(store.getState().petPerchComposerRects).toBe(registered)
+  const pill = [{ left: 120, right: 200 }]
+  store.getState().setPetPerchComposerRect('tab-1:leaf-1', { ...edge, obstacles: pill })
+  expect(store.getState().petPerchComposerRects['tab-1:leaf-1'].obstacles).toEqual(pill)
+  store.getState().setPetPerchComposerRect('tab-1:leaf-1', edge)
 
   store.getState().setPetPerchComposerRect('tab-1:leaf-1', { ...edge, top: 380 })
   expect(store.getState().petPerchComposerRects).toEqual({

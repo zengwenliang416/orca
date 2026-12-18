@@ -14,6 +14,7 @@ import {
   PET_TROUPE_GAP_PX,
   advancePetTroupe,
   petTroupeHasRoom,
+  petTroupeObstacleSpecs,
   petTroupeMoving,
   type PetTroupeEdge,
   type PetTroupeMember,
@@ -335,5 +336,72 @@ describe('placing the troupe', () => {
     const later = advancePetTroupe(troupe, 1000, narrow, Math.random)
     expect(later.map((m) => m.x)).toEqual(troupe.map((m) => m.x))
     expect(later.some(petTroupeMoving)).toBe(false)
+  })
+})
+
+describe('things floating over the edge', () => {
+  const pill = { left: 260, right: 360 }
+  const footprintOverlapsPill = (m: PetTroupeMember) =>
+    m.x - m.reach < pill.right + PET_TROUPE_GAP_PX - 1e-6 &&
+    m.x + m.width + m.reach > pill.left - PET_TROUPE_GAP_PX + 1e-6
+
+  it('are never walked into or stood on, and a pet reaching one turns back', () => {
+    const random = seeded(9)
+    const specs = [
+      spec('a'),
+      spec('b', { gait: running, busy: 2 }),
+      ...petTroupeObstacleSpecs([pill])
+    ]
+    const start = placePetTroupe(new Map(), specs, EDGE, random)
+    expect(start.find((m) => m.key === 'obstacle:0')!.x).toBe(pill.left)
+    const frames = simulate(start, 3 * 60_000, { random })
+    for (const frame of frames) {
+      for (const m of frame.filter((p) => p.fixedX === undefined)) {
+        expect(footprintOverlapsPill(m)).toBe(false)
+      }
+      expect(frame.find((m) => m.key === 'obstacle:0')!.x).toBe(pill.left)
+    }
+    const runner = track(frames, 'b')
+    const atPill = (m: PetTroupeMember) =>
+      Math.abs(m.x + m.width + PET_TROUPE_GAP_PX - pill.left) < 1 ||
+      Math.abs(m.x - PET_TROUPE_GAP_PX - pill.right) < 1
+    const metPill = runner.findIndex((m) => m.pause === 'meet' && atPill(m))
+    expect(metPill).toBeGreaterThan(0)
+    expect(runner.slice(metPill).some((m) => m.pause === 'turn')).toBe(true)
+  })
+
+  it('moves a pet standing where a pill appears to the nearer side', () => {
+    const standing = member('a', 290, 'right')
+    const placed = placePetTroupe(
+      new Map([['a', standing]]),
+      [spec('a'), ...petTroupeObstacleSpecs([pill])],
+      EDGE,
+      seeded()
+    )
+    const a = placed.find((m) => m.key === 'a')!
+    expect(footprintOverlapsPill(a)).toBe(false)
+    expect(a.x).toBe(pill.left - PET_TROUPE_GAP_PX - a.width)
+  })
+
+  it('leaves a pet hemmed into a gap narrower than one more body doing its activity in place', () => {
+    const tight = [
+      { left: 100, right: 150 },
+      { left: 220, right: 500 }
+    ]
+    const hemmed = member('a', 165, 'right')
+    const frames = simulate(
+      placePetTroupe(
+        new Map([['a', hemmed]]),
+        [spec('a'), ...petTroupeObstacleSpecs(tight)],
+        EDGE,
+        seeded()
+      ),
+      5000,
+      { edge: WIDE }
+    )
+    const walk = track(frames, 'a')
+    expect(new Set(walk.map((m) => m.x)).size).toBe(1)
+    expect(walk.some(petTroupeMoving)).toBe(false)
+    expect(walk.at(-1)!.pause).toBeNull()
   })
 })

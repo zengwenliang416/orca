@@ -1,6 +1,7 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { revokeCustomPetBlobUrl } from '../../../components/pet/pet-blob-cache'
 import { DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
+import { samePerchRect } from '../../../components/pet/pet-composer-perch'
 import {
   PET_SIZE_DEFAULT,
   PET_SIZE_MAX,
@@ -140,12 +141,7 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
           const { [paneKey]: _removed, ...rest } = state.petPerchComposerRects
           return { petPerchComposerRects: rest }
         }
-        if (
-          current &&
-          current.left === rect.left &&
-          current.top === rect.top &&
-          current.width === rect.width
-        ) {
+        if (samePerchRect(current, rect)) {
           return state
         }
         return { petPerchComposerRects: { ...state.petPerchComposerRects, [paneKey]: rect } }

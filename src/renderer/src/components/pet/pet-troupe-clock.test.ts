@@ -64,7 +64,7 @@ function cast(order: number, poses: PetTroupePose[], activity: 'idle' | 'waiting
   return { entry, element }
 }
 
-const STAGE = { left: 0, top: 300, width: 600 }
+const STAGE = { left: 0, top: 300, width: 600, obstacles: [] }
 
 describe('createPetTroupeClock', () => {
   it('runs no frame loop or timer while motion is held, and resumes without catching up', () => {

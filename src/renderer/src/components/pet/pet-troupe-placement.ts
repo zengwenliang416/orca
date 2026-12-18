@@ -38,10 +38,11 @@ export function placePetTroupe(
   random: () => number
 ): PetTroupeMember[] {
   if (!petTroupeHasRoom(specs, edge)) {
-    const used = specs.reduce((sum, s) => sum + s.width + 2 * s.reach, 0)
-    const gap = Math.max(0, (edge.width - used) / (specs.length + 1))
+    const pets = specs.filter((spec) => spec.fixedX === undefined)
+    const used = pets.reduce((sum, s) => sum + s.width + 2 * s.reach, 0)
+    const gap = Math.max(0, (edge.width - used) / (pets.length + 1))
     let cursor = edge.left + gap
-    return specs.map((spec) => {
+    const spread = pets.map((spec): PetTroupeMember => {
       const kept = previous.get(spec.key)
       const x = cursor + spec.reach
       cursor += spec.width + 2 * spec.reach + gap
@@ -54,11 +55,21 @@ export function placePetTroupe(
         pauseLeftMs: 300
       }
     })
+    const fixed = specs.flatMap((spec): PetTroupeMember[] =>
+      spec.fixedX === undefined
+        ? []
+        : [{ ...spec, ...freshState(spec, random), x: spec.fixedX, facing: 'right' }]
+    )
+    return fixed.length ? separatePetTroupe([...spread, ...fixed], edge, specs) : spread
   }
   const placed: PetTroupeMember[] = []
   const fresh: PetTroupeSpec[] = []
   for (const spec of specs) {
     const kept = previous.get(spec.key)
+    if (spec.fixedX !== undefined) {
+      placed.push({ ...spec, ...freshState(spec, random), x: spec.fixedX, facing: 'right' })
+      continue
+    }
     if (!kept) {
       fresh.push(spec)
       continue
@@ -106,21 +117,55 @@ export function placePetTroupe(
   return separatePetTroupe(placed, edge, specs)
 }
 
-/** Pushes overlapping footprints apart, keeping everyone inside the edge, and returns them in `specs` order. */
+/** Moves a pet that overlaps something floating over the edge to its nearer side that fits inside the edge. */
+function stepOffObstacles(
+  member: PetTroupeMember,
+  fixed: readonly PetTroupeMember[],
+  edge: PetTroupeEdge
+): PetTroupeMember {
+  const { min, max } = bounds(member, edge)
+  let x = member.x
+  for (const obstacle of fixed) {
+    const overlaps =
+      x - member.reach < footRight(obstacle) + PET_TROUPE_GAP_PX &&
+      x + member.width + member.reach > footLeft(obstacle) - PET_TROUPE_GAP_PX
+    if (!overlaps) {
+      continue
+    }
+    const before = footLeft(obstacle) - PET_TROUPE_GAP_PX - member.width - member.reach
+    const after = footRight(obstacle) + PET_TROUPE_GAP_PX + member.reach
+    const options = [before, after].filter((option) => option >= min && option <= max)
+    x = options.length
+      ? options.reduce((best, option) =>
+          Math.abs(option - x) < Math.abs(best - x) ? option : best
+        )
+      : x
+  }
+  return x === member.x ? member : { ...member, x }
+}
+
+/** Pushes overlapping footprints apart, keeping everyone inside the edge and off what floats over it (which never
+ *  moves), and returns them in `specs` order. */
 function separatePetTroupe(
   members: PetTroupeMember[],
   edge: PetTroupeEdge,
   specs: readonly PetTroupeSpec[]
 ): PetTroupeMember[] {
-  const sorted = [...members].sort((a, b) => a.x - b.x)
+  const fixed = members.filter((m) => m.fixedX !== undefined)
+  const sorted = members
+    .map((m) => (m.fixedX === undefined ? stepOffObstacles(m, fixed, edge) : m))
+    .sort((a, b) => a.x - b.x)
   for (let i = 1; i < sorted.length; i++) {
     const prev = sorted[i - 1]
     const need = footRight(prev) + PET_TROUPE_GAP_PX - footLeft(sorted[i])
-    if (need > 0) {
+    if (need > 0 && sorted[i].fixedX === undefined) {
       sorted[i] = { ...sorted[i], x: sorted[i].x + need }
     }
   }
   for (let i = sorted.length - 1; i >= 0; i--) {
+    if (sorted[i].fixedX !== undefined) {
+      continue
+    }
     const { max } = bounds(sorted[i], edge)
     const limit =
       i === sorted.length - 1

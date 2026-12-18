@@ -14,8 +14,8 @@ type FakeSession = {
   succeeded?: boolean
 }
 
-const WIDE: PetPerchRect = { left: 40, top: 300, width: 640 }
-const NARROW: PetPerchRect = { left: 40, top: 300, width: 150 }
+const WIDE: PetPerchRect = { left: 40, top: 300, width: 640, obstacles: [] }
+const NARROW: PetPerchRect = { left: 40, top: 300, width: 150, obstacles: [] }
 
 function statuses(sessions: FakeSession[]) {
   const now = Date.now()
