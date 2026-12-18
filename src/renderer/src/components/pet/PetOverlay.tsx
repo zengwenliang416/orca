@@ -63,7 +63,6 @@ type PetActorProps = {
   clock: PetTroupeClock
   // A hidden page, an inactive window or reduced motion hold every pet still in its pose.
   motionAllowed: boolean
-  labelMaxWidth: number
   // Counts this pet's drag in and out, so the dropped position persists only once no pet is being dragged.
   setDraggingCount: Dispatch<SetStateAction<number>>
 }
@@ -77,14 +76,13 @@ function PetActor({
   perchRect,
   clock,
   motionAllowed,
-  labelMaxWidth,
   setDraggingCount
 }: PetActorProps): React.JSX.Element {
   const t = useTranslate()
   const chosenSize = useAppStoreKey('petSize')
   const { url, sprite, detected } = usePetUrl(petId)
   const rows = new Set(Object.keys(sprite?.animations ?? {}))
-  const { size, stride, pointer, perched, overlayRef, spriteRef, labelRef } = usePetPerchedPointer({
+  const { size, stride, pointer, perched, overlayRef, spriteRef, badgeRef } = usePetPerchedPointer({
     size: chosenSize,
     activity,
     slot,
@@ -141,8 +139,10 @@ function PetActor({
         )
       : 0
   const footInsetPx = Math.floor(footInset.fraction * drawnHeight)
+  const headTopPx = Math.floor(footInset.topFraction * drawnHeight)
   const badge = stride.pause === 'nap' ? 'z' : petActivityBadge(activity)
-  const label =
+  // Shown only as the hover tooltip; the pet wears nothing but its state badge.
+  const name =
     agentType === null
       ? null
       : agentType === PET_UNKNOWN_AGENT_TYPE
@@ -180,7 +180,7 @@ function PetActor({
           }}
         >
           <div
-            className="flex"
+            className="relative flex"
             style={{
               // Play state rides in the shorthand: mixing it with a longhand misstyles a changed animation.
               animation: motion ? `${motion} ${motionAnimate ? 'running' : 'paused'}` : 'none',
@@ -233,32 +233,38 @@ function PetActor({
                 )}
               </div>
             </div>
-          </div>
-          {label !== null || badge !== null ? (
-            <div
-              ref={labelRef}
-              className="pointer-events-none absolute bottom-full left-1/2 mb-0.5 flex -translate-x-1/2 items-center gap-0.5"
-            >
-              {label !== null ? (
+            {hovering && !dragging && name !== null ? (
+              // The kind's name shows only while the pointer rests on the pet, above its head and badge.
+              <span
+                data-pet-name
+                className="pointer-events-none absolute left-1/2 z-10 whitespace-nowrap rounded-sm border border-border/60 bg-popover px-1 text-[10px] leading-4 text-popover-foreground shadow-xs"
+                style={{
+                  top: headTopPx - (badge !== null ? 14 : 2),
+                  transform: 'translate(-50%, -100%)'
+                }}
+              >
+                {name}
+              </span>
+            ) : null}
+            {badge !== null ? (
+              // Outside the facing flip, so it never mirrors; it sits on the drawn head, not the box top.
+              <span
+                ref={badgeRef}
+                data-pet-badge
+                className="pointer-events-none absolute left-1/2 text-[11px] leading-3 font-semibold text-foreground"
+                style={{ top: headTopPx, transform: 'translate(-50%, -100%)' }}
+              >
                 <span
-                  className="truncate rounded-sm border border-border/60 bg-background/85 px-1 text-[10px] leading-4 text-muted-foreground"
-                  style={{ maxWidth: labelMaxWidth }}
-                >
-                  {label}
-                </span>
-              ) : null}
-              {badge !== null ? (
-                <span
-                  className="text-[11px] leading-4 font-semibold text-foreground"
+                  className="block"
                   style={{
                     animation: motionAnimate ? 'pet-note 1.2s ease-in-out infinite' : undefined
                   }}
                 >
                   {badge}
                 </span>
-              ) : null}
-            </div>
-          ) : null}
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
@@ -345,11 +351,6 @@ export function PetOverlay(): React.JSX.Element {
           perchRect={stage}
           clock={clock}
           motionAllowed={motionAllowed}
-          labelMaxWidth={
-            stage
-              ? Math.max(24, Math.floor(stage.width / actors.length) - PET_TROUPE_GAP_PX)
-              : Math.max(size, 48)
-          }
           setDraggingCount={setDraggingCount}
         />
       ))}

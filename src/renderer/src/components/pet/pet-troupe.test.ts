@@ -265,7 +265,7 @@ describe('pets meeting on the edge', () => {
     expect(walk.some((m) => m.pause === 'turn' && m.facing === 'left')).toBe(true)
   })
 
-  it('keeps every footprint, labels included, apart and on the edge over a long wander', () => {
+  it('keeps every footprint, badges included, apart and on the edge over a long wander', () => {
     const random = seeded(3)
     const specs = [
       spec('a', { reach: 12 }),
