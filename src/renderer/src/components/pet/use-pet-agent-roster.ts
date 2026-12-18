@@ -4,7 +4,7 @@ import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { createPetAgentRosterSelector, type PetAgentGroup } from './pet-agent-roster'
 
-/** Agent kinds with fresh sessions and what each is doing; re-reads when the earliest dance ends. */
+/** Agent kinds with fresh sessions and what each is doing; re-reads when the earliest dance, song or held pose ends. */
 export function usePetAgentRoster(): readonly PetAgentGroup[] {
   const [select] = useState(() =>
     createPetAgentRosterSelector(getAgentStatusEpochNow, Date.now, AGENT_STATUS_STALE_AFTER_MS)
@@ -14,22 +14,22 @@ export function usePetAgentRoster(): readonly PetAgentGroup[] {
     ['agentStatusByPaneKey', 'acknowledgedAgentsByPaneKey', 'agentStatusEpoch'],
     useCallback((state) => select(state, clockTick), [select, clockTick])
   )
-  const danceEndsAt = roster.reduce<number | null>(
+  const revisitAt = roster.reduce<number | null>(
     (earliest, group) =>
-      group.danceEndsAt !== null && (earliest === null || group.danceEndsAt < earliest)
-        ? group.danceEndsAt
+      group.revisitAt !== null && (earliest === null || group.revisitAt < earliest)
+        ? group.revisitAt
         : earliest,
     null
   )
   useEffect(() => {
-    if (danceEndsAt === null) {
+    if (revisitAt === null) {
       return
     }
     const timer = setTimeout(
       () => setClockTick((tick) => tick + 1),
-      Math.max(0, danceEndsAt - Date.now())
+      Math.max(0, revisitAt - Date.now())
     )
     return () => clearTimeout(timer)
-  }, [danceEndsAt])
+  }, [revisitAt])
   return roster
 }

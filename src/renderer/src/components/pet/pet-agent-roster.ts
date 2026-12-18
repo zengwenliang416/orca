@@ -20,6 +20,12 @@ export type PetAgentActivity =
   | 'dancing'
 
 export const PET_DANCE_MS = 4000
+/** A working kind holds its pose at least this long, so quick tool switches do not flicker it. */
+export const PET_TOOL_DEBOUNCE_MS = 1500
+/** A kind sings while its reply grew within this long. */
+export const PET_SING_HOLD_MS = 3000
+/** Least time between the end of one song and the start of the next. */
+export const PET_SING_GAP_MS = 8000
 
 /** Kind of the agent that wrote no agentType. */
 export const PET_UNKNOWN_AGENT_TYPE = 'unknown'
@@ -40,62 +46,93 @@ export function petToolActs(toolName: string): boolean {
   return ACTING_TOOL.test(toolName)
 }
 
+// Waiting for the user first, then work in progress, then an unread finish.
 const ACTIVITY_RANK: Record<PetAgentActivity, number> = {
   idle: 0,
-  thinking: 1,
-  singing: 2,
-  running: 3,
-  review: 4,
-  dancing: 5,
+  review: 1,
+  dancing: 2,
+  thinking: 3,
+  singing: 4,
+  running: 5,
   waiting: 6
 }
 
-function turnFailed(entry: AgentStatusEntry): boolean {
-  const outcome = entry.mainAgent?.outcome
+const WORKING: ReadonlySet<PetAgentActivity> = new Set(['thinking', 'singing', 'running'])
+
+/** Only a turn the provider marks a success counts; a plain Stop has no verdict. */
+function turnSucceeded(entry: AgentStatusEntry): boolean {
   return (
-    entry.interrupted === true ||
-    entry.sessionBoundary === true ||
-    (outcome !== undefined && outcome !== 'success')
+    entry.mainAgent?.outcome === 'success' &&
+    entry.interrupted !== true &&
+    entry.sessionBoundary !== true
   )
 }
 
-/** One fresh session's activity, and when its dance ends when it is dancing. */
+/** A session's reply text as last seen, and when it last grew. */
+export type PetPaneMemory = { replyLength: number; grewAt: number | null }
+
+/** One fresh session's activity, when it may next change without a status update, and its reply memory. */
 export function petSessionActivity(
   entry: AgentStatusEntry,
   acknowledgedAt: number,
-  now: number
-): { activity: PetAgentActivity; danceEndsAt: number | null } {
+  now: number,
+  pane: PetPaneMemory | undefined
+): { activity: PetAgentActivity; revisitAt: number | null; pane: PetPaneMemory } {
+  const reply =
+    entry.state === 'working' && !entry.lastAssistantMessageIsToolOutput
+      ? (entry.lastAssistantMessage?.length ?? 0)
+      : 0
+  const grewAt = reply > (pane?.replyLength ?? 0) ? now : reply > 0 ? (pane?.grewAt ?? null) : null
+  const memory = { replyLength: reply, grewAt }
+  const result = (activity: PetAgentActivity, revisitAt: number | null = null) => ({
+    activity,
+    revisitAt,
+    pane: memory
+  })
   if (entry.state === 'waiting' || entry.state === 'blocked') {
-    return { activity: 'waiting', danceEndsAt: null }
+    return result('waiting')
   }
   if (entry.state === 'working') {
     if (entry.workingMode === 'monitoring') {
-      return { activity: 'idle', danceEndsAt: null }
+      return result('idle')
     }
     if (entry.toolName) {
-      return { activity: petToolActs(entry.toolName) ? 'running' : 'thinking', danceEndsAt: null }
+      return result(petToolActs(entry.toolName) ? 'running' : 'thinking')
     }
-    const speaking = Boolean(entry.lastAssistantMessage) && !entry.lastAssistantMessageIsToolOutput
-    return { activity: speaking ? 'singing' : 'thinking', danceEndsAt: null }
+    if (grewAt !== null && now < grewAt + PET_SING_HOLD_MS) {
+      return result('singing', grewAt + PET_SING_HOLD_MS)
+    }
+    return result('thinking')
   }
-  // Same unread rule as the dashboard and Dock, so a viewed completion stops jumping.
+  // Same unread rule as the dashboard and Dock, so a viewed completion stops its review.
   if (!isAgentTurnUnacknowledged(acknowledgedAt, agentAttentionTurnAt(entry))) {
-    return { activity: 'idle', danceEndsAt: null }
+    return result('idle')
   }
   const endedAt = entry.turnEndedAt ?? mainAgentDoneAt(entry) ?? entry.stateStartedAt
   const danceEndsAt = endedAt + PET_DANCE_MS
-  if (!turnFailed(entry) && now < danceEndsAt) {
-    return { activity: 'dancing', danceEndsAt }
+  if (turnSucceeded(entry) && now < danceEndsAt) {
+    return result('dancing', danceEndsAt)
   }
-  return { activity: 'review', danceEndsAt: null }
+  return result('review')
 }
 
 export type PetAgentGroup = {
   agentType: AgentType
   activity: PetAgentActivity
-  /** When the dance ends, so the caller can re-read the roster then; null unless dancing. */
-  danceEndsAt: number | null
+  /** When the roster may change with no status update (a dance, song or held pose ending); null when it cannot. */
+  revisitAt: number | null
 }
+
+/** What the roster remembers between reads: each session's reply growth and each kind's shown pose. */
+export type PetRosterMemory = {
+  panes: ReadonlyMap<string, PetPaneMemory>
+  kinds: ReadonlyMap<
+    string,
+    { activity: PetAgentActivity; since: number; songEndedAt: number | null }
+  >
+}
+
+export const EMPTY_PET_ROSTER_MEMORY: PetRosterMemory = { panes: new Map(), kinds: new Map() }
 
 export type PetAgentRosterInput = {
   entries: Iterable<AgentStatusEntry>
@@ -103,7 +140,7 @@ export type PetAgentRosterInput = {
   /** The freshness clock shared with other status readers. */
   now: number
   staleAfterMs: number
-  /** Wall clock for the short dance, which must end even while no status epoch ticks. */
+  /** Wall clock for dances, songs and held poses, which must end even while no status epoch ticks. */
   clockNow: number
 }
 
@@ -121,15 +158,19 @@ export function comparePetAgentTypes(a: string, b: string): number {
   return a < b ? -1 : 1
 }
 
-/** One group per agent kind with a fresh session, showing what its most attention-worthy session does. */
-export function selectPetAgentRoster({
-  entries,
-  acknowledgedAgentsByPaneKey,
-  now,
-  staleAfterMs,
-  clockNow
-}: PetAgentRosterInput): PetAgentGroup[] {
-  const groups = new Map<string, PetAgentGroup>()
+function earliest(a: number | null, b: number | null): number | null {
+  return a === null ? b : b === null ? a : Math.min(a, b)
+}
+
+/** One group per agent kind with a fresh session, showing what its most attention-worthy session does. A working
+ *  kind keeps its pose for PET_TOOL_DEBOUNCE_MS before switching to another working pose, and sings again only
+ *  PET_SING_GAP_MS after its last song. */
+export function selectPetAgentRoster(
+  { entries, acknowledgedAgentsByPaneKey, now, staleAfterMs, clockNow }: PetAgentRosterInput,
+  memory: PetRosterMemory
+): { roster: PetAgentGroup[]; memory: PetRosterMemory } {
+  const panes = new Map<string, PetPaneMemory>()
+  const best = new Map<string, PetAgentGroup>()
   for (const entry of entries) {
     if (!isAgentStatusFresh(entry, now, staleAfterMs)) {
       continue
@@ -138,18 +179,59 @@ export function selectPetAgentRoster({
     const session = petSessionActivity(
       entry,
       acknowledgedAgentsByPaneKey[entry.paneKey] ?? 0,
-      clockNow
+      clockNow,
+      memory.panes.get(entry.paneKey)
     )
-    const current = groups.get(agentType)
+    panes.set(entry.paneKey, session.pane)
+    const current = best.get(agentType)
     if (!current || ACTIVITY_RANK[session.activity] > ACTIVITY_RANK[current.activity]) {
-      groups.set(agentType, { agentType, ...session })
+      best.set(agentType, { agentType, activity: session.activity, revisitAt: session.revisitAt })
     }
   }
-  return [...groups.values()].sort((a, b) => comparePetAgentTypes(a.agentType, b.agentType))
+  const kinds = new Map<
+    string,
+    { activity: PetAgentActivity; since: number; songEndedAt: number | null }
+  >()
+  const roster: PetAgentGroup[] = []
+  for (const group of best.values()) {
+    const shown = memory.kinds.get(group.agentType)
+    let { activity, revisitAt } = group
+    const songEndedAt =
+      shown?.activity === 'singing' && activity !== 'singing'
+        ? clockNow
+        : (shown?.songEndedAt ?? null)
+    if (
+      activity === 'singing' &&
+      songEndedAt !== null &&
+      clockNow < songEndedAt + PET_SING_GAP_MS
+    ) {
+      activity = 'thinking'
+      revisitAt = earliest(revisitAt, songEndedAt + PET_SING_GAP_MS)
+    }
+    if (
+      shown &&
+      shown.activity !== activity &&
+      WORKING.has(shown.activity) &&
+      WORKING.has(activity) &&
+      clockNow < shown.since + PET_TOOL_DEBOUNCE_MS
+    ) {
+      activity = shown.activity
+      revisitAt = shown.since + PET_TOOL_DEBOUNCE_MS
+    }
+    const since = shown && shown.activity === activity ? shown.since : clockNow
+    kinds.set(group.agentType, {
+      activity,
+      since,
+      songEndedAt: activity === 'singing' ? null : songEndedAt
+    })
+    roster.push({ agentType: group.agentType, activity, revisitAt })
+  }
+  roster.sort((a, b) => comparePetAgentTypes(a.agentType, b.agentType))
+  return { roster, memory: { panes, kinds } }
 }
 
 function petAgentRosterKey(roster: readonly PetAgentGroup[]): string {
-  return roster.map((g) => `${g.agentType}:${g.activity}:${g.danceEndsAt ?? ''}`).join('|')
+  return roster.map((g) => `${g.agentType}:${g.activity}:${g.revisitAt ?? ''}`).join('|')
 }
 
 export type PetAgentRosterStoreSlice = {
@@ -158,8 +240,9 @@ export type PetAgentRosterStoreSlice = {
   agentStatusEpoch: number
 }
 
-/** Re-reads only when statuses, acknowledgements, the freshness epoch or the dance clock change, and keeps the
- *  previous array while the roster reads the same, so unrelated store updates re-render no pet. */
+/** Re-reads only when statuses, acknowledgements, the freshness epoch or the roster clock change, carries the roster
+ *  memory between reads, and keeps the previous array while the roster reads the same, so unrelated store updates
+ *  re-render no pet. */
 export function createPetAgentRosterSelector(
   readEpochNow: (epoch: number) => number,
   readClock: () => number,
@@ -168,6 +251,7 @@ export function createPetAgentRosterSelector(
   let prev: (PetAgentRosterStoreSlice & { clockTick: number }) | null = null
   let cached: readonly PetAgentGroup[] = []
   let cachedKey = ''
+  let memory = EMPTY_PET_ROSTER_MEMORY
   return (state, clockTick) => {
     if (
       prev &&
@@ -184,13 +268,17 @@ export function createPetAgentRosterSelector(
       agentStatusEpoch: state.agentStatusEpoch,
       clockTick
     }
-    const next = selectPetAgentRoster({
-      entries: state.agentStatusByPaneKey.values(),
-      acknowledgedAgentsByPaneKey: state.acknowledgedAgentsByPaneKey,
-      now: readEpochNow(state.agentStatusEpoch),
-      staleAfterMs,
-      clockNow: readClock()
-    })
+    const { roster: next, memory: nextMemory } = selectPetAgentRoster(
+      {
+        entries: state.agentStatusByPaneKey.values(),
+        acknowledgedAgentsByPaneKey: state.acknowledgedAgentsByPaneKey,
+        now: readEpochNow(state.agentStatusEpoch),
+        staleAfterMs,
+        clockNow: readClock()
+      },
+      memory
+    )
+    memory = nextMemory
     const nextKey = petAgentRosterKey(next)
     if (nextKey !== cachedKey) {
       cached = next
