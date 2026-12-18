@@ -1,3 +1,4 @@
+import { PET_PERCH_ACTION_GAP_MS, pickInRange } from './pet-perch-walk'
 import {
   PET_TROUPE_GAP_PX,
   bounds,
@@ -8,6 +9,24 @@ import {
   type PetTroupeMember,
   type PetTroupeSpec
 } from './pet-troupe'
+
+/** A pet just placed: standing, with its walk, clocks and first random action still ahead. */
+function freshState(
+  spec: PetTroupeSpec,
+  random: () => number
+): Omit<PetTroupeMember, keyof PetTroupeSpec | 'x' | 'facing'> {
+  return {
+    pause: spec.gait ? 'rest' : null,
+    pauseLeftMs: spec.gait ? random() * 1500 : 0,
+    leg: null,
+    cycleEndsAtMs: null,
+    strideMs: 0,
+    ageMs: 0,
+    calmMs: 0,
+    nextActionAtMs: pickInRange(PET_PERCH_ACTION_GAP_MS, random),
+    restLeftMs: 0
+  }
+}
 
 /** Places the pets on the edge: pets already there keep their spot (pulled inside the edge and apart), and a new
  *  pet takes the middle of the widest free stretch, facing a random way after a random short rest so the troupe
@@ -28,12 +47,11 @@ export function placePetTroupe(
       cursor += spec.width + 2 * spec.reach + gap
       return {
         ...spec,
+        ...freshState(spec, random),
+        ...(kept ? { ageMs: kept.ageMs, nextActionAtMs: kept.nextActionAtMs } : {}),
         x,
         facing: kept?.facing ?? 'right',
-        pause: spec.gait ? ('rest' as const) : null,
-        pauseLeftMs: 300,
-        stop: null,
-        strideMs: 0
+        pauseLeftMs: 300
       }
     })
   }
@@ -46,12 +64,20 @@ export function placePetTroupe(
       continue
     }
     const { min, max } = bounds(spec, edge)
-    const walking = spec.gait !== null && kept.gait !== null
+    const sameGait = spec.gait === kept.gait
     placed.push({
       ...kept,
       ...spec,
       x: Math.min(max, Math.max(min, kept.x)),
-      ...(walking ? {} : { pause: spec.gait ? ('rest' as const) : null, pauseLeftMs: 300 })
+      // A new gait starts calm and from a short rest, keeping the pet's age and action timing.
+      ...(sameGait
+        ? {}
+        : {
+            ...freshState(spec, random),
+            ageMs: kept.ageMs,
+            nextActionAtMs: kept.nextActionAtMs,
+            pauseLeftMs: spec.gait ? 300 : 0
+          })
     })
   }
   for (const spec of fresh) {
@@ -74,10 +100,7 @@ export function placePetTroupe(
       ...spec,
       x: Math.min(max, Math.max(min, bestCentre - spec.width / 2)),
       facing: random() < 0.5 ? 'left' : 'right',
-      pause: spec.gait ? 'rest' : null,
-      pauseLeftMs: spec.gait ? random() * 1500 : 0,
-      stop: null,
-      strideMs: 0
+      ...freshState(spec, random)
     })
   }
   return separatePetTroupe(placed, edge, specs)

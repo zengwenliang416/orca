@@ -16,16 +16,20 @@ export const PET_MOTION_KEYFRAMES_CSS = [
   '@keyframes pet-hop-run { 0%,60%,100% { transform: translateY(0) rotate(4deg); } 30% { transform: translateY(-9px) rotate(10deg); } 62% { transform: translateY(0) rotate(4deg) scale(1.08,0.9); } 75% { transform: translateY(0) rotate(4deg) scale(1,1); } }',
   '@keyframes pet-turn { 0%,100% { transform: scale(1,1); } 50% { transform: scale(1.08,0.88); } }',
   '@keyframes pet-stretch { 0%,100% { transform: scale(1,1); } 35%,65% { transform: scale(0.92,1.14); } }',
-  '@keyframes pet-sit { 0% { transform: scale(1,1); } 25%,80% { transform: scale(1.1,0.8); } 100% { transform: scale(1,1); } }'
+  '@keyframes pet-nap { 0%,100% { transform: scale(1,1); } 50% { transform: scale(1.03,0.95); } }',
+  '@keyframes pet-lookup { 0%,100% { transform: translateY(0) scaleY(1); } 40% { transform: translateY(-4px) scaleY(1.05); } }',
+  '@keyframes pet-nod { 0%,70%,100% { transform: translateY(0) rotate(0); } 80%,90% { transform: translateY(1px) rotate(3deg); } }'
 ].join(' ')
 
 /** The body motion layered on the sprite row; null holds the pet still in its pose. */
 const ACTIVITY_MOTION: Record<PetAgentActivity, string | null> = {
-  idle: 'pet-bob 1.2s ease-in-out infinite',
-  thinking: 'pet-bob 1.6s ease-in-out infinite',
+  // Quiet by default: an idle pet stands still, a thinking one nods over its work now and then.
+  idle: null,
+  thinking: 'pet-nod 4s ease-in-out infinite',
   running: 'pet-trot 0.36s ease-in-out infinite',
   singing: 'pet-sway 1.4s ease-in-out infinite',
-  waiting: null,
+  // Looks up once when it starts waiting, then holds still under the "!".
+  waiting: 'pet-lookup 0.7s ease-out 1',
   // One hop to announce the finish, then still; the badge keeps it marked.
   review: 'pet-hop 0.6s ease-out 1',
   dancing: 'pet-dance 0.8s ease-in-out infinite'
@@ -51,7 +55,7 @@ export function petActivityBadge(activity: PetAgentActivity): string | null {
 }
 
 /** The stride motion inside the facing flip, drawn for a pet facing right so a mirrored pet leans the other way:
- *  a step or a bigger running stride while moving, a squash while turning, a stretch or sit while stopped. */
+ *  a step or a bigger running stride while moving, a squash while turning, a stretch, hop or slow breathing nap while stopped. */
 export function petStrideMotion(activity: PetAgentActivity, stride: PetStride): string | null {
   if (stride.moving && stride.hopMs !== null) {
     return `${activity === 'running' ? 'pet-hop-run' : 'pet-hop-stride'} ${stride.hopMs}ms linear infinite`
@@ -66,8 +70,10 @@ export function petStrideMotion(activity: PetAgentActivity, stride: PetStride): 
       return `pet-turn ${PET_PERCH_TURN_MS}ms ease-in-out 1`
     case 'stretch':
       return 'pet-stretch 1.3s ease-in-out 1'
-    case 'sit':
-      return 'pet-sit 2s ease-in-out 1'
+    case 'hop':
+      return 'pet-hop 0.6s ease-out 1'
+    case 'nap':
+      return 'pet-nap 3s ease-in-out infinite'
     case 'look':
     case 'rest':
     case 'settle':

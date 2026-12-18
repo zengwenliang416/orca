@@ -137,3 +137,12 @@ export const runnerMeetsThinker = petScene({
     { agentType: 'codex', state: 'working', toolName: 'Read' }
   ]
 })
+
+export const fourKindsThreeShown = petScene({
+  sessions: [
+    { agentType: 'claude', state: 'working', toolName: 'Edit' },
+    { agentType: 'codex', state: 'waiting' },
+    { agentType: 'gemini', state: 'working', toolName: 'Read' },
+    { agentType: 'opencode', state: 'done', endedAgoMs: 60_000 }
+  ]
+})

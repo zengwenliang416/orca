@@ -7,8 +7,10 @@ import {
   PET_SING_HOLD_MS,
   PET_TOOL_DEBOUNCE_MS,
   createPetAgentRosterSelector,
+  petTroupeCast,
   petToolActs,
-  selectPetAgentRoster
+  selectPetAgentRoster,
+  type PetAgentGroup
 } from './pet-agent-roster'
 import { petStrideAnimation } from './pet-agent-state'
 
@@ -366,5 +368,37 @@ describe('createPetAgentRosterSelector', () => {
     clock = NOW + PET_DANCE_MS
     expect(select(slice, 0).map((g) => g.activity)).toEqual(['dancing'])
     expect(select(slice, 1).map((g) => g.activity)).toEqual(['review'])
+  })
+})
+
+describe('petTroupeCast', () => {
+  const group = (agentType: string, activity: PetAgentGroup['activity']): PetAgentGroup => ({
+    agentType,
+    activity,
+    revisitAt: null
+  })
+
+  it('draws at most three pets, choosing waiting, then work, then unread finishes, then idle', () => {
+    const roster = [
+      group('claude', 'idle'),
+      group('codex', 'review'),
+      group('cursor', 'running'),
+      group('gemini', 'waiting'),
+      group('opencode', 'thinking')
+    ]
+    const { shown, hidden } = petTroupeCast(roster)
+    expect(shown.map((g) => g.agentType)).toEqual(['cursor', 'gemini', 'opencode'])
+    expect(hidden).toBe(2)
+  })
+
+  it('breaks ties by kind order, Claude first, and hides nothing at three or fewer', () => {
+    const roster = [
+      group('claude', 'idle'),
+      group('codex', 'idle'),
+      group('gemini', 'idle'),
+      group('opencode', 'idle')
+    ]
+    expect(petTroupeCast(roster)).toEqual({ shown: roster.slice(0, 3), hidden: 1 })
+    expect(petTroupeCast(roster.slice(0, 3)).hidden).toBe(0)
   })
 })
