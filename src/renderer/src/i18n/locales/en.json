@@ -7276,7 +7276,9 @@
             "1fbc51cc77": "Hide pet",
             "petFallbackLabel": "Pet",
             "petHiddenLabel": "{{pet}} hidden",
-            "perchOnChatBox": "Perch on chat box"
+            "perchOnChatBox": "Perch on chat box",
+            "petPerAgent": "Pet for each agent",
+            "petPerAgentDefault": "Default"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "No external ports detected",

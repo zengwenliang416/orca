@@ -22,6 +22,104 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { isPetImportFailure } from '../../../../shared/pets/pet-import-failure-copy'
 import { customPetLabel, petImportFailureText } from '../pet/pet-import-failure-text'
 import { appStoreActions } from '@/store/actions'
+import { agentHostName } from '../../../../shared/agent-launch/catalog/agent-host-name'
+import type { CustomPet } from '../../../../shared/pets/pet-types'
+import { usePetAgentRoster } from '../pet/use-pet-agent-roster'
+import { PET_UNKNOWN_AGENT_TYPE, comparePetAgentTypes } from '../pet/pet-agent-roster'
+import { petAgentUsesChosenPet, petIdsForAgentTypes } from '../pet/pet-agent-pairing'
+
+// Claude and Codex always listed so their pets can be picked before they run.
+const ALWAYS_LISTED_AGENT_TYPES = ['claude', 'codex']
+
+function PetPerAgentMenu({ customPets }: { customPets: CustomPet[] }): React.JSX.Element {
+  const t = useTranslate()
+  const petId = useAppStoreKey('petId')
+  const petIdByAgentType = useAppStoreKey('petIdByAgentType')
+  const roster = usePetAgentRoster()
+  // Active kinds first, as the overlay pairs them, so the menu shows the pets on screen.
+  const pairingOrder = [
+    ...new Set([
+      ...roster.map((group) => group.agentType),
+      ...ALWAYS_LISTED_AGENT_TYPES,
+      ...Object.keys(petIdByAgentType)
+    ])
+  ]
+  const pets = petIdsForAgentTypes(pairingOrder, { petId, petIdByAgentType, customPets })
+  const agentTypes = [...pairingOrder].sort(comparePetAgentTypes)
+  const choices = [
+    ...BUNDLED_PETS.map((pet) => ({ id: pet.id, label: pet.label })),
+    ...customPets.map((pet) => ({ id: pet.id, label: customPetLabel(pet, t) }))
+  ]
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        {t('auto.components.status.bar.PetStatusSegment.petPerAgent', 'Pet for each agent')}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuPortal>
+        <DropdownMenuSubContent className="min-w-[200px]">
+          {agentTypes.map((agentType) => {
+            const chosen = petAgentUsesChosenPet(agentType)
+            const current = pets.get(agentType)
+            const saved = petIdByAgentType[agentType]
+            const kindLabel =
+              agentType === PET_UNKNOWN_AGENT_TYPE
+                ? t('auto.components.pet.PetOverlay.unknownAgentLabel', 'Agent')
+                : agentHostName(agentType)
+            return (
+              <DropdownMenuSub key={agentType}>
+                <DropdownMenuSubTrigger>
+                  <span className="flex-1 truncate">{kindLabel}</span>
+                  <span className="ml-3 truncate text-[11px] text-muted-foreground">
+                    {choices.find((choice) => choice.id === current)?.label}
+                  </span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuPortal>
+                  <DropdownMenuSubContent className="min-w-[180px]">
+                    {chosen ? null : (
+                      <>
+                        <DropdownMenuItem
+                          onSelect={() => appStoreActions.setPetIdForAgentType(agentType, null)}
+                        >
+                          <span className="flex w-4 items-center justify-center">
+                            {saved === undefined ? (
+                              <Check className="size-3.5" aria-hidden />
+                            ) : null}
+                          </span>
+                          {t(
+                            'auto.components.status.bar.PetStatusSegment.petPerAgentDefault',
+                            'Default'
+                          )}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                      </>
+                    )}
+                    {choices.map((choice) => (
+                      <DropdownMenuItem
+                        key={choice.id}
+                        onSelect={() =>
+                          chosen
+                            ? appStoreActions.setPetId(choice.id)
+                            : appStoreActions.setPetIdForAgentType(agentType, choice.id)
+                        }
+                      >
+                        <span className="flex w-4 items-center justify-center">
+                          {(chosen || saved !== undefined) && choice.id === current ? (
+                            <Check className="size-3.5" aria-hidden />
+                          ) : null}
+                        </span>
+                        <span className="truncate">{choice.label}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuPortal>
+              </DropdownMenuSub>
+            )
+          })}
+        </DropdownMenuSubContent>
+      </DropdownMenuPortal>
+    </DropdownMenuSub>
+  )
+}
 
 // Keep visibility separate from experimental enablement so users can dismiss the pet without revisiting Settings.
 function PetStatusSegmentInner(): React.JSX.Element {
@@ -276,6 +374,7 @@ function PetStatusSegmentInner(): React.JSX.Element {
             </DropdownMenuSubContent>
           </DropdownMenuPortal>
         </DropdownMenuSub>
+        <PetPerAgentMenu customPets={customPets} />
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onSelect={() => {
