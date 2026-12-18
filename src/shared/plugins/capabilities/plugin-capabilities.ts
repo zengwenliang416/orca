@@ -93,7 +93,7 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
   'secrets:own': "Store and read secrets in the plugin's own encrypted file",
   'settings:own': "Read and change the plugin's own settings",
   'appearance:write':
-    'Publish and select desktop application, editor and terminal colors, select its own app themes, and set Background Opacity',
+    'Publish and select desktop application, editor and terminal colors, select its own app themes, set Background Opacity, and switch between light and dark mode',
   'workspace:create':
     "Create workspaces (new Git branches and worktrees) in your projects, local and SSH; a project's setup script runs as its settings say",
   'automation:read':

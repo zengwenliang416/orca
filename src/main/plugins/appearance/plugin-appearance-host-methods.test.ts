@@ -108,6 +108,38 @@ it(
 )
 
 it(
+  'switches the light/dark mode only for appearance:write callers and only to a known mode',
+  async () => {
+    const host = await startHost()
+    expect(pluginHostMethodsFor('worker')).toContain('appearance.setThemeMode')
+    host.state.settings = { ...host.state.settings, theme: 'dark' }
+    const before = host.state.settings
+    const reader = await host.install('reader', ['storage:own'])
+    expect(await host.call(reader, 'appearance.setThemeMode', { mode: 'light' })).toMatchObject({
+      ok: false,
+      code: 'capability_denied'
+    })
+    const writer = await host.install('writer', ['appearance:write'])
+    for (const params of [{ mode: 'auto' }, { mode: 'light', extra: true }, {}]) {
+      expect(await host.call(writer, 'appearance.setThemeMode', params)).toMatchObject({
+        ok: false,
+        code: 'invalid_params'
+      })
+    }
+    expect(host.state.settings).toBe(before)
+    for (const mode of ['light', 'system', 'dark'] as const) {
+      expect(await host.call(writer, 'appearance.setThemeMode', { mode })).toMatchObject({
+        ok: true,
+        value: { mode }
+      })
+      expect(host.state.settings).toEqual({ ...before, theme: mode })
+    }
+  },
+  // Why: the first host call lazily imports the whole host-call runtime, which a cold transform cache makes slow.
+  60_000
+)
+
+it(
   "selects only the caller's own installed app themes, each in its own mode",
   async () => {
     const host = await startHost()
