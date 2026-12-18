@@ -74,6 +74,9 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
     opacity: params.opacity,
     delivery: 'set'
   }),
+  'appearance.setThemeMode': (params: { mode: 'light' | 'dark' | 'system' }) => ({
+    mode: params.mode
+  }),
   'terminal.list': { terminals: [], truncated: false },
   'terminal.focus': { focused: true },
   'terminal.close': { closed: true },

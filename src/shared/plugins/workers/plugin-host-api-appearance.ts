@@ -33,6 +33,10 @@ export const pluginAppearanceSelectThemeParams = lazyZodSchema(() =>
     })
 )
 
+const themeModeParams = lazyZodSchema(() =>
+  z.strictObject({ mode: z.enum(['light', 'dark', 'system']) })
+)
+
 /** Worker-only appearance methods; spread into the host API table. */
 export const PLUGIN_APPEARANCE_API = {
   'appearance.read': spec({
@@ -109,5 +113,16 @@ export const PLUGIN_APPEARANCE_API = {
     result: lazyZodSchema(() =>
       z.strictObject({ opacity: z.number().min(0).max(1), delivery: z.literal('set') })
     )
+  }),
+  'appearance.setThemeMode': spec({
+    summary:
+      'Switches the app to light mode, dark mode or following the system, as Settings › Appearance does, so the app theme selected for that mode paints. Desktop only; the user can change it again in Settings. Returns the mode it set.',
+    since: 13,
+    scope: 'desktop',
+    capability: 'appearance:write',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: themeModeParams,
+    result: themeModeParams
   })
 }

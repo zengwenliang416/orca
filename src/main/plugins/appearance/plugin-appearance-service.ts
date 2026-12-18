@@ -208,6 +208,16 @@ export class PluginAppearanceService {
     return { opacity: input.opacity, delivery: 'set' }
   }
 
+  /** Writes the light/dark mode, the setting Settings › Appearance edits. */
+  setThemeMode(
+    input: PluginHostParams<'appearance.setThemeMode'>,
+    scope: PluginHostCallScope
+  ): PluginHostResult<'appearance.setThemeMode'> {
+    assertActive(scope)
+    this.options.settings.updateSettings({ theme: input.mode })
+    return { mode: input.mode }
+  }
+
   /** Reloads persisted snapshots at startup and drops owners that are no longer installed. */
   reconcile(discovered: readonly DiscoveredPlugin[]): void {
     const present = new Set<string>()

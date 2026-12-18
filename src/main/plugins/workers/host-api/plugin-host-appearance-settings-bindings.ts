@@ -23,5 +23,10 @@ export const PLUGIN_APPEARANCE_SETTINGS_HANDLERS = {
     PLUGIN_HOST_API['appearance.setBackgroundOpacity'],
     async (params, { services, scope }) =>
       services.appearance ? services.appearance.setBackgroundOpacity(params, scope) : unavailable()
+  ),
+  'appearance.setThemeMode': bind(
+    PLUGIN_HOST_API['appearance.setThemeMode'],
+    async (params, { services, scope }) =>
+      services.appearance ? services.appearance.setThemeMode(params, scope) : unavailable()
   )
 } satisfies Record<string, BoundPluginHostMethod>

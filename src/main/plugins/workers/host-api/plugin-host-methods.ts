@@ -190,6 +190,8 @@ function summarizeParams(method: string, params: unknown): string {
       return `light=${String(record.light ?? 'unchanged')} dark=${String(record.dark ?? 'unchanged')}`
     case 'appearance.setBackgroundOpacity':
       return `opacity=${String(record.opacity)}`
+    case 'appearance.setThemeMode':
+      return `mode=${String(record.mode)}`
     case 'agent.resume':
       return `workspace=${String(record.workspaceId)} agent=${String(record.agent)} session=${String(record.sessionId)}`
     case 'automation.create':
