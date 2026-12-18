@@ -275,12 +275,12 @@ export const runnerMeetsPill = petScene({
 export const bloomWalksAndTurns = petScene({
   size: 90,
   rect: { left: 40, top: 300, width: 420, obstacles: [] },
-  bloomFor: 'claude',
-  sessions: [{ agentType: 'claude', state: 'working', toolName: 'Edit' }]
+  bloomFor: 'codex',
+  sessions: [{ agentType: 'codex', state: 'working', toolName: 'Edit' }]
 })
 
 export const bloomFailed = petScene({
   size: 90,
-  bloomFor: 'claude',
-  sessions: [{ agentType: 'claude', state: 'done', failed: true }]
+  bloomFor: 'codex',
+  sessions: [{ agentType: 'codex', state: 'done', failed: true }]
 })
