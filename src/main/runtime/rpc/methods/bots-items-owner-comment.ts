@@ -7,7 +7,6 @@ import { rememberAdmittedCommentClaim } from '../../../bots/bot-item-comment-adm
 import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
-import { botMailSession } from '../../../bots/bot-mail-chat'
 import {
   getAgentSessionAttachmentClaimer,
   getAgentSessionAttachmentStore
@@ -16,6 +15,7 @@ import { defineMethod, type RpcContext } from '../core'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
 import { resolveItem } from './bots-items-write-support'
+import { botItemChatOf } from './bots-items-owner-images'
 
 export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
   name: 'bots.items.owner.comment',
@@ -62,12 +62,7 @@ async function postOwnerComment(
       store: getAgentSessionAttachmentStore(),
       local: caller?.kind === 'desktop',
       claim: getAgentSessionAttachmentClaimer(),
-      chat: async () => {
-        const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
-        return bot
-          ? { sessionId: await botMailSession(runtime, bot, item.chatId), title: null }
-          : null
-      }
+      chat: () => botItemChatOf(runtime, item)
     },
     params.text,
     params.images ?? []

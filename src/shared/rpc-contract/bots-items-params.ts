@@ -242,7 +242,9 @@ export const BotItemsOwnerAnswer = lazyZodSchema(() =>
       /** Freeform owner reply text, alone or alongside `replies`. */
       text: z.string().max(BOT_ITEM_LIMITS.text).optional(),
       /** Client-supplied idempotency key so retries return the recorded answer without duplicating it. */
-      idempotencyKey: z.string().trim().min(1).max(256).optional()
+      idempotencyKey: z.string().trim().min(1).max(256).optional(),
+      /** Committed chat-attachment store paths on the bot's host that the answer carries as images. */
+      images: z.array(z.string().min(1).max(4096)).min(1).max(4).optional()
     })
     .refine(
       (value) =>

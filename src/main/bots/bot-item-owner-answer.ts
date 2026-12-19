@@ -5,6 +5,7 @@ import {
   botItemEventId,
   isOpenBotItemStatus,
   type BotItemActor,
+  type BotItemCommentImage,
   type BotItemEventKind,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
@@ -37,6 +38,8 @@ export type BotItemOwnerAnswerInput = {
   text?: string
   /** Client-supplied idempotency key; a matching retry returns the recorded answer without duplicating it. */
   idempotencyKey?: string
+  /** Images already admitted for the item's chat, written into the answer as a comment's are. */
+  images?: readonly BotItemCommentImage[]
 }
 
 export type BotItemOwnerAnswerOutcome = {
@@ -286,6 +289,7 @@ export function runOwnerAnswer(
   const askedIn = question.data.askedInConversation
   const commentData = {
     text: commentText,
+    ...(input.images && input.images.length > 0 ? { images: input.images } : {}),
     ...(requestId === undefined ? {} : { requestId }),
     answers,
     ...(typeof askedIn === 'string' ? { askedInConversation: askedIn } : {})
