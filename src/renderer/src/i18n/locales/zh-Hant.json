@@ -2905,7 +2905,7 @@
       },
       "about": {
         "title": "更新",
-        "version": "Orca {{version}}"
+        "version": "{{appName}} {{version}}"
       },
       "inlineBlameTitle": "行內 Git blame",
       "diffFileEncoding": "檔案編碼",
@@ -9311,7 +9311,7 @@
           "selectedProjects_one": "{{count}} 個專案"
         },
         "SidebarSettingsHelpMenu": {
-          "ad3d3ed7f1": "重新啟動 Orca",
+          "ad3d3ed7f1": "重新啟動 {{appName}}",
           "29c56f30ee": "檢查更新",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",

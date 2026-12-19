@@ -28,6 +28,7 @@ import {
   type PushDispatcherRegistry,
   type PushTarget
 } from './push-target-registry'
+import { productDisplayName } from '../../../shared/app-lifecycle/identity/custom-product-name'
 
 export {
   dropDeadPushRegistrations,
@@ -185,7 +186,7 @@ export class PushDispatcher {
           notificationEpoch: target.notificationEpoch,
           source: 'agent-task-complete',
           agentState: null,
-          title: 'Orca',
+          title: productDisplayName(),
           body: '',
           sound: false
         }

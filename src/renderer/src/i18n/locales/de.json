@@ -1801,7 +1801,7 @@
       },
       "about": {
         "title": "Updates",
-        "version": "Orca {{version}}"
+        "version": "{{appName}} {{version}}"
       },
       "confirmations": {
         "artifactHelp": "Alle mit dem öffentlichen Link verlieren den Zugriff.",
@@ -9305,7 +9305,7 @@
           "selectedProjects_other": "{{count}} Projekte"
         },
         "SidebarSettingsHelpMenu": {
-          "ad3d3ed7f1": "Orca neu starten",
+          "ad3d3ed7f1": "{{appName}} neu starten",
           "29c56f30ee": "Nach Updates suchen",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",

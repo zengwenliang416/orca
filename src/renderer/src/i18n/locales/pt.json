@@ -3093,7 +3093,7 @@
       },
       "about": {
         "title": "Atualizações",
-        "version": "Orca {{version}}"
+        "version": "{{appName}} {{version}}"
       },
       "confirmations": {
         "artifactHelp": "Todos com o link público dele perdem o acesso.",
@@ -15672,7 +15672,7 @@
           "cloneFolderNotEmpty": "\"{{value0}}\" já existe nesta pasta, então este clone precisa da sua própria pasta."
         },
         "SidebarSettingsHelpMenu": {
-          "ad3d3ed7f1": "Reiniciar o Orca",
+          "ad3d3ed7f1": "Reiniciar o {{appName}}",
           "29c56f30ee": "Verificar Atualizações",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",

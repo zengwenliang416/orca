@@ -2244,7 +2244,7 @@
       },
       "about": {
         "title": "Güncellemeler",
-        "version": "Orca {{version}}"
+        "version": "{{appName}} {{version}}"
       },
       "inlineBlameTitle": "Satır içi Git blame",
       "diffFileEncoding": "Dosya kodlaması",
@@ -9303,7 +9303,7 @@
           "selectedProjects_other": "{{count}} proje"
         },
         "SidebarSettingsHelpMenu": {
-          "ad3d3ed7f1": "Orca'yı Yeniden Başlat",
+          "ad3d3ed7f1": "{{appName}}'yı Yeniden Başlat",
           "29c56f30ee": "Güncellemeleri Kontrol Et",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",

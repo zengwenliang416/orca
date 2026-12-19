@@ -27,6 +27,7 @@ import { AgentSurfaceStep } from './AgentSurfaceStep'
 import { OnboardingLanguageLoading } from './OnboardingLanguageLoading'
 import { stepCopy } from './onboarding-step-copy'
 import { OnboardingStepper } from './OnboardingStepper'
+import { customProductName } from '../../../../shared/app-lifecycle/identity/custom-product-name'
 
 type OnboardingFlowProps = {
   onboarding: OnboardingState
@@ -162,7 +163,10 @@ export default function OnboardingFlow({
                   aria-hidden="true"
                   className="h-7 w-auto shrink-0 invert dark:invert-0"
                 />
-                <span>{t('auto.components.onboarding.OnboardingFlow.a249f81538', 'Orca')}</span>
+                <span>
+                  {customProductName() ??
+                    t('auto.components.onboarding.OnboardingFlow.a249f81538', 'Orca')}
+                </span>
               </div>
               <OnboardingLanguageSwitcher
                 offer={languageOffer}

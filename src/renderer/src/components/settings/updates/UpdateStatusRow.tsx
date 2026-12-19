@@ -19,6 +19,7 @@ import { UpdateStatusDetails } from './UpdateStatusDetails'
 import { detailsText } from './update-status-details-text'
 import { runUpdateCheck } from './run-update-check'
 import { hasTranslatedUpdaterMessage } from '@/app-shell/updates/updater-message-copy'
+import { productDisplayName } from '../../../../../shared/app-lifecycle/identity/custom-product-name'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
 const PERCENT_FORMAT: Intl.NumberFormatOptions = { style: 'percent', maximumFractionDigits: 0 }
@@ -161,7 +162,10 @@ export function UpdateStatusRow({
           )}
         >
           <span className="shrink-0">
-            {t('settings.general.about.version', 'Orca {{version}}', { version: version.semver })}
+            {t('settings.general.about.version', '{{appName}} {{version}}', {
+              appName: productDisplayName(),
+              version: version.semver
+            })}
           </span>
           {version.suffix ? <span className="min-w-0 truncate">{version.suffix}</span> : null}
         </div>

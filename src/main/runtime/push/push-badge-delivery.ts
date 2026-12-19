@@ -3,6 +3,7 @@ import type { MobilePushRegistration } from '../../../shared/notifications/mobil
 import type { PushGatewayClient } from './push-gateway-client'
 import { MAX_REGISTRATIONS_PER_SEND } from './push-dispatcher'
 import { dropDeadPushRegistrations, type PushDispatcherRegistry } from './push-target-registry'
+import { productDisplayName } from '../../../shared/app-lifecycle/identity/custom-product-name'
 
 export async function deliverBadgeBatches(args: {
   client: Pick<PushGatewayClient, 'send'>
@@ -28,7 +29,7 @@ export async function deliverBadgeBatches(args: {
         notificationSeq: args.nextSeq(),
         source: 'agent-task-complete',
         agentState: null,
-        title: 'Orca',
+        title: productDisplayName(),
         body: ''
       }
     })
