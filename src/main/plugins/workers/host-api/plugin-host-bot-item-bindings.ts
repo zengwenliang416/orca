@@ -5,6 +5,8 @@ import { BOT_ITEM_STATUSES } from '../../../../shared/bots/bot-items'
 import type { PluginErrorCode } from '../../../../shared/plugins/frames/plugin-protocol'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
 import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
+import type { PluginBotAnswerImageStaging } from './plugin-bot-answer-images'
+import type { PluginHostServices } from './plugin-host-method-bindings'
 import { PluginHostCallError, PluginRuntimeCallError } from './plugin-host-call-scope'
 import { pluginHostEffect as effect, pluginHostRpc as rpc } from './plugin-host-runtime-call'
 
@@ -67,8 +69,22 @@ function scopedPluginIdempotencyKey(pluginId: string, key: string): string {
   return `plugin:v1:${digest}`
 }
 
+function requireBotAnswerImages(services: PluginHostServices): PluginBotAnswerImageStaging {
+  if (!services.botAnswerImages) {
+    throw new PluginHostCallError('unavailable', 'this Orca host cannot hold answer images')
+  }
+  return services.botAnswerImages
+}
+
 export const PLUGIN_BOT_ITEM_HANDLERS = {
+  'bots.stageAnswerImage': bind(api['bots.stageAnswerImage'], async (params, ctx) =>
+    requireBotAnswerImages(ctx.services).stage(ctx.pluginId, params)
+  ),
   'bots.answerItem': bind(api['bots.answerItem'], async (params, ctx) => {
+    // Refused before anything is read or written: an id this plugin did not stage, or one gone stale.
+    const images = params.attachments
+      ? requireBotAnswerImages(ctx.services).resolve(ctx.pluginId, params.attachments)
+      : undefined
     const { bots } = botsListAnswer.parse(
       await rpc(ctx.services)(
         'bots.list',
@@ -90,12 +106,16 @@ export const PLUGIN_BOT_ITEM_HANDLERS = {
       questionEventId: params.questionEventId,
       ...(params.replies ? { replies: params.replies } : {}),
       ...(params.text !== undefined ? { text: params.text } : {}),
+      ...(images ? { images } : {}),
       // Scoped to this plugin with bounded length so max-length plugin ids and keys stay within the RPC limit.
       ...(params.idempotencyKey
         ? { idempotencyKey: scopedPluginIdempotencyKey(ctx.pluginId, params.idempotencyKey) }
         : {})
     }).catch(mapBotItemError)
     const answer = ownerAnswerRpcResult.parse(raw)
+    if (params.attachments) {
+      ctx.services.botAnswerImages?.markUsed(ctx.pluginId, params.attachments)
+    }
     return {
       itemUid: answer.item.uid,
       itemNumber: answer.item.number,

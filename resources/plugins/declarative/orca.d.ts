@@ -113,6 +113,8 @@ declare module 'orca' {
     "agents.list": { params: { workspaceId?: string } | undefined; result: { agents: { terminalId: string | null; title: string | null; agent: string | null; state: "working" | "blocked" | "waiting" | "done"; stateStartedAt: number; sessionId?: string | null; task?: { title: string } | null }[] } }
     /** Delivers a workspace, agent or editor event to this panel as `orca.on(event)`; needs the event's read capability, when it has one. The frame APIs call it for you. */
     "events.subscribe": { params: { event: "workspace.created" | "workspace.removed" | "agent.status.changed" | "workspace.changed" | "editor.typography.changed" }; result: { ok: true } }
+    /** Stages one image (PNG, JPEG, WebP or GIF, up to 5 MiB, its bytes matching `mimeType`) for a later `bots.answerItem` of this plugin, which names it in `attachments`. Returns an id valid for an hour and only for this plugin; a plugin holds up to 8 staged images (`rate_limited` beyond), and a larger image is `too_large`. Desktop app only. */
+    "bots.stageAnswerImage": { params: { name: string; mimeType: "image/png" | "image/jpeg" | "image/webp" | "image/gif"; data: ArrayBuffer }; result: { attachmentId: string; expiresAt: number } }
     /** The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. */
     "editor.readTypography": { params: Record<string, never> | undefined; result: { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean } }
   }

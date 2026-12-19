@@ -11,6 +11,8 @@ export const PRELOAD_PLUGIN_FRAME_LANES = {
   saveAs: { method: 'files.saveAs', maxBytes: 64 * 1024 * 1024 + 4096 },
   /** `editor.applyEdit` carries a whole document (64 MiB plus envelope). */
   edit: { method: 'editor.applyEdit', maxBytes: 64 * 1024 * 1024 + 4096 },
+  /** `bots.stageAnswerImage` carries one image (5 MiB plus envelope). */
+  stageImage: { method: 'bots.stageAnswerImage', maxBytes: 5 * 1024 * 1024 + 4096 },
   /** A components panel's tree and persisted state: the host's render lane and its walk caps. */
   render: {
     events: ['ui.render', 'ui.persist', 'ui.retain'],
@@ -70,7 +72,7 @@ function laneCap(message: unknown): { maxBytes: number; walk?: typeof DEFAULT_WA
     typeof message === 'object' && message !== null && 'method' in message ? message.method : null
   const event =
     typeof message === 'object' && message !== null && 'event' in message ? message.event : null
-  const { saveAs, edit, shared, render } = PRELOAD_PLUGIN_FRAME_LANES
+  const { saveAs, edit, stageImage, shared, render } = PRELOAD_PLUGIN_FRAME_LANES
   if (typeof event === 'string' && render.events.includes(event)) {
     return { maxBytes: render.maxBytes, walk: render }
   }
@@ -80,7 +82,9 @@ function laneCap(message: unknown): { maxBytes: number; walk?: typeof DEFAULT_WA
         ? saveAs.maxBytes
         : method === edit.method
           ? edit.maxBytes
-          : shared.maxBytes
+          : method === stageImage.method
+            ? stageImage.maxBytes
+            : shared.maxBytes
   }
 }
 

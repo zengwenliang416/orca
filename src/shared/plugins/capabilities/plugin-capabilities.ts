@@ -103,7 +103,7 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
   'history:read':
     "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself",
   'bots:answer':
-    "Answer your bots' open Needs you item questions as the host owner, moving answered items back to In progress and waking the bot"
+    "Answer your bots' open Needs you item questions as the host owner, with any images you attach, moving answered items back to In progress and waking the bot"
 }
 
 /** Canonicalize order, duplicates and field order so equivalent grants preserve consent across manifest formatting changes. */

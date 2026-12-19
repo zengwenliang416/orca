@@ -38,6 +38,7 @@ import {
   pluginWorkspaceSelector as workspaceSelector,
   type PluginRuntimeRpc
 } from './plugin-host-runtime-call'
+import type { PluginBotAnswerImageStaging } from './plugin-bot-answer-images'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 import { PluginHostCallError } from './plugin-host-call-scope'
@@ -120,6 +121,8 @@ export type PluginHostServices = {
   statusBar?: PluginStatusBarServices | null
   /** The runtime methods the `orca` CLI calls, for workspace actions; absent without a runtime. */
   runtimeRpc?: PluginRuntimeRpc | null
+  /** Images panels stage for `bots.answerItem`; absent without a chat attachment store. */
+  botAnswerImages?: PluginBotAnswerImageStaging | null
   /** Orca's window, for actions only it can take; absent in headless serve. */
   renderer?: PluginHostRendererActions | null
   /** Asks the person before the plugin acts; absent where nobody can be asked (headless serve).

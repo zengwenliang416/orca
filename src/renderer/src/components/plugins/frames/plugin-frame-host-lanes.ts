@@ -7,6 +7,10 @@ import {
   type PanelMessageBudget
 } from '../../../../../shared/plugins/frames/plugin-panel-message-budget'
 import { PLUGIN_PROTOCOL_VERSION } from '../../../../../shared/plugins/frames/plugin-protocol'
+import {
+  PLUGIN_BOT_ANSWER_IMAGE_LIMITS,
+  PLUGIN_STAGE_ANSWER_IMAGE_METHOD
+} from '../../../../../shared/plugins/workers/plugin-bot-answer-image'
 import { isPluginJsonObject } from '../../../../../shared/plugins/manifest/plugin-json-object'
 import {
   getPluginHostMethodSpec,
@@ -106,22 +110,33 @@ export function createPluginFrameGestureGate(
 }
 
 const SAVE_AS_LIMITS = { maxBytes: PLUGIN_SAVE_AS_MAX_BYTES + 4096, maxMessages: 5, perMs: 10_000 }
+const STAGE_IMAGE_LIMITS = {
+  maxBytes: PLUGIN_BOT_ANSWER_IMAGE_LIMITS.maxBytes + 4096,
+  maxMessages: PLUGIN_BOT_ANSWER_IMAGE_LIMITS.stagedPerPlugin,
+  perMs: 10_000
+}
 const { maxBytes, maxMessages, perMs, maxDepth, maxObjects } = PLUGIN_DECLARATIVE_RENDER_LANE
 const RENDER_LIMITS = { maxBytes, maxMessages, perMs }
 export const PLUGIN_FRAME_RENDER_WALK_LIMITS = { maxDepth, maxObjects }
 
-export type PluginFrameLanes = { save: PanelMessageBudget; render: PanelMessageBudget }
+export type PluginFrameLanes = {
+  save: PanelMessageBudget
+  render: PanelMessageBudget
+  stageImage: PanelMessageBudget
+}
 
 export function createPluginFrameLanes(
   overrides: Partial<PluginFrameLanes> = {}
 ): PluginFrameLanes {
   return {
     save: overrides.save ?? createPanelMessageBudget(SAVE_AS_LIMITS),
-    render: overrides.render ?? createPanelMessageBudget(RENDER_LIMITS)
+    render: overrides.render ?? createPanelMessageBudget(RENDER_LIMITS),
+    stageImage: overrides.stageImage ?? createPanelMessageBudget(STAGE_IMAGE_LIMITS)
   }
 }
 
-/** Saves carry whole files and trees can be large, so each rides its own lane, not the 64 KiB one. */
+/** Saves and staged answer images carry whole files and trees can be large, so each rides its own
+ *  lane, not the 64 KiB one. */
 export function pluginFrameLaneFor(
   data: unknown,
   lanes: PluginFrameLanes,
@@ -132,6 +147,9 @@ export function pluginFrameLaneFor(
   }
   if (data.kind === 'req' && data.method === PLUGIN_FRAME_USER_METHODS.saveAs) {
     return lanes.save
+  }
+  if (data.kind === 'req' && data.method === PLUGIN_STAGE_ANSWER_IMAGE_METHOD) {
+    return lanes.stageImage
   }
   // Persisted and retained state rides with renders: values may exceed the 64 KiB general lane.
   if (

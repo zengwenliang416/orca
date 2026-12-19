@@ -77,6 +77,7 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
   'appearance.setThemeMode': (params: { mode: 'light' | 'dark' | 'system' }) => ({
     mode: params.mode
   }),
+  'bots.stageAnswerImage': { attachmentId: 'staged-image-1', expiresAt: 3_600_000 },
   'terminal.list': { terminals: [], truncated: false },
   'terminal.focus': { focused: true },
   'terminal.close': { closed: true },

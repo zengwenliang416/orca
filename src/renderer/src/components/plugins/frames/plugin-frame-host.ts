@@ -82,6 +82,8 @@ export type PluginFrameHostOptions = {
   controlBudget?: PanelMessageBudget
   /** `files.saveAs` lane; defaults to 64 MiB, a few per window. */
   saveBudget?: PanelMessageBudget
+  /** `bots.stageAnswerImage` lane; defaults to one 5 MiB image per message, 8 per 10 seconds. */
+  stageImageBudget?: PanelMessageBudget
   /** `ui.render` lane: trees up to the declarative cap, re-rendered as the person types. */
   renderBudget?: PanelMessageBudget
   /** One-shot activation from a press on Orca's own controls (declarative panels). */
@@ -135,7 +137,11 @@ export function createPluginFrameEnvelopeHandler(
 ): (data: unknown, context: PluginFrameMessageContext) => void {
   const budget = options.budget ?? createPanelMessageBudget()
   const controlBudget = options.controlBudget ?? createPanelControlMessageBudget()
-  const lanes = createPluginFrameLanes({ save: options.saveBudget, render: options.renderBudget })
+  const lanes = createPluginFrameLanes({
+    save: options.saveBudget,
+    render: options.renderBudget,
+    stageImage: options.stageImageBudget
+  })
   const now = options.now ?? (() => Date.now())
   const callHostMethod = options.callHostMethod ?? callPanelActionViaPreload
   // Ids the frame cancelled while main was still running the call; their answers are dropped.

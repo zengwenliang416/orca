@@ -15,6 +15,9 @@ import { sharedMcpProcesses } from '../../mcp-servers/shared-process/shared-mcp-
 import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/plugin-resident-worker'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
+import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { PluginBotAnswerImageStaging } from '../workers/host-api/plugin-bot-answer-images'
+import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
@@ -120,11 +123,25 @@ export function bindPluginRuntime(
   const statuses = pluginAgentStatuses(hookServer)
   const resolved =
     'methods' in methodsOrConfig ? methodsOrConfig : { methods: methodsOrConfig, lazyGroups }
-  const delegate = pluginRuntimeDelegate(
-    runtime,
-    statuses,
-    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
-  )
+  const delegate: PluginRuntimeDelegate = {
+    ...pluginRuntimeDelegate(
+      runtime,
+      statuses,
+      pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
+    ),
+    botAnswerImages: new PluginBotAnswerImageStaging(async (fileName, bytes) => {
+      // The store comes up with the chat host, as a pasted chat image needs it.
+      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      const store = getAgentSessionAttachmentStore()
+      if (!store) {
+        throw new PluginHostCallError(
+          'unavailable',
+          'chat attachments are not available on this host'
+        )
+      }
+      return store.storeFile(fileName, bytes)
+    })
+  }
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
   const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)

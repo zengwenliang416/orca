@@ -204,8 +204,11 @@ function summarizeParams(method: string, params: unknown): string {
       return `automation=${String(record.automationId)}`
     case 'bots.answerItem': {
       const replies = Array.isArray(record.replies) ? record.replies.length : 0
-      return `bot=${String(record.bot)} item=${String(record.item)} question=${String(record.questionEventId)} replies=${replies} textChars=${textLength(record.text)}`
+      const images = Array.isArray(record.attachments) ? record.attachments.length : 0
+      return `bot=${String(record.bot)} item=${String(record.item)} question=${String(record.questionEventId)} replies=${replies} textChars=${textLength(record.text)} images=${images}`
     }
+    case 'bots.stageAnswerImage':
+      return `mimeType=${String(record.mimeType)}`
     case 'notifications.show': {
       const title = typeof record.title === 'string' ? record.title : ''
       return `titleChars=${title.length}`
