@@ -54,7 +54,7 @@ it("opens a bot group's page on Home and labels its plugin tabs like Home", () =
   })
 
   const { result } = renderHook(() => {
-    const items = useRightSidebarActivityItems({ rightSidebarOpen: true })
+    const items = useRightSidebarActivityItems({ rightSidebarOpen: true, bot: null })
     return { items, routing: useRightSidebarTabRouting(items) }
   })
 
