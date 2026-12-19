@@ -204,9 +204,9 @@ the background through (Orca Custom 1.4.312 and later; official Orca ignores the
 ```
 
 - While the background shows (terminal Background Opacity below 1, and Reduce Visual Effects off),
-  the chat canvas, the person's message bubbles, the composer and the left and right sidebars
-  paint their usual colors at `tint` over the background, and the chat canvas and the sidebars
-  blur what is behind them by `blur` pixels.
+  the chat canvas, the person's message bubbles, the composer, the left and right sidebars and the
+  tab strips above the panes paint their usual colors at `tint` over the background, and the chat
+  canvas, the sidebars and the tab strips blur what is behind them by `blur` pixels.
 - `tint` (0.3 to 1, default 0.75) is how much of each surface's own color covers the background;
   1 is opaque. The floor keeps at least 30% of each surface's color; still check text contrast over your
   brightest frame, since a light theme over a dark frame, or the reverse, loses contrast first.
