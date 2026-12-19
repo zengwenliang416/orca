@@ -314,6 +314,8 @@ export type PersistedUIState = {
   _jiraIssueWorktreeCardPropertyDefaulted?: boolean
   /** One-shot backfill flag for 'host', which became a toggleable property after earlier profiles were already stamped. */
   _hostWorktreeCardPropertyDefaulted?: boolean
+  /** One-shot flag: per-kind pet picks for Claude, Codex and Antigravity saved before they had their own pets were dropped. */
+  _petTuanziPairingMigrated?: boolean
   /** Agent total when the star countdown began or was deferred; preserved across app updates. */
   starNagBaselineAgents?: number | null
   /** Legacy baseline version retained for older builds; no longer resets the countdown. */
@@ -344,7 +346,7 @@ export type PersistedUIState = {
   petSize?: number
   /** Pet stands on the focused chat composer's top edge instead of its dropped position; absent = false. */
   petPerchOnComposer?: boolean
-  /** Pet id per agent kind (`agentType`) other than Claude, whose pet is `petId`; unknown ids fall back to the default pairing on read. */
+  /** Pet id the user picked per agent kind (`agentType`); unknown ids fall back to the default pairing on read. */
   petIdByAgentType?: Record<string, string>
   /** Legacy keys from before the sidekick -> pet rename; read only during migration, new writes use pet* above. */
   sidekickVisible?: boolean

@@ -28,6 +28,7 @@ import {
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+import { withoutPreTuanziPetPicks } from '../../../../shared/pets/tuanzi-pets'
 
 export function normalizeLoadedUiState(
   parsed: PersistedState,
@@ -209,6 +210,14 @@ export function normalizeLoadedUiState(
   if (statusBarDefaultOn.needsSave) {
     markNeedsSave()
   }
+  // Once, so Claude, Codex and Antigravity first show their own pets and a later pick from the menu sticks.
+  const petTuanziPairingMigrated = parsed.ui?._petTuanziPairingMigrated === true
+  const petIdByAgentType = petTuanziPairingMigrated
+    ? parsed.ui?.petIdByAgentType
+    : withoutPreTuanziPetPicks(parsed.ui?.petIdByAgentType)
+  if (!petTuanziPairingMigrated) {
+    markNeedsSave()
+  }
   const cleanedActivityMarkSeeds = withoutTeammateViewActivityMarkSeeds(
     parsed.ui?.activityMarkSeeds
   )
@@ -255,6 +264,7 @@ export function normalizeLoadedUiState(
     ...(migratedCardProps !== undefined ? { worktreeCardProperties: migratedCardProps } : {}),
     // Keep the old marker for rollback builds; the new marker gates migration.
     _inlineAgentsDefaultedForExperiment: true,
+    ...(petIdByAgentType !== parsed.ui?.petIdByAgentType ? { petIdByAgentType } : {}),
     ...ONE_SHOT_MIGRATION_MARKERS.ui,
     ...(statusBarDefaultOn.needsSave
       ? { statusBarItems: statusBarDefaultOn.items, ...statusBarDefaultOn.flags }
