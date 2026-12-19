@@ -12,6 +12,7 @@ import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useDocumentVisible } from './use-document-visible'
 import { usePetUrl } from './usePetUrl'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   petSheetIsDirectional,
@@ -369,6 +370,8 @@ export function PetOverlay(): React.JSX.Element {
     saveStoredPosition(preferredPosition)
   }, [draggingCount, preferredPosition])
 
+  // Why: `orca plugin shot` keeps Orca's floating overlays out of the picture.
+  const capturing = usePluginViewCaptureStore((s) => s.capturing)
   const petId = useAppStoreKey('petId')
   const petIdByAgentType = useAppStoreKey('petIdByAgentType')
   const customPets = useAppStoreKey('customPets')
@@ -379,7 +382,7 @@ export function PetOverlay(): React.JSX.Element {
     { petId, petIdByAgentType, customPets }
   )
   return (
-    <>
+    <div className="contents" style={{ visibility: capturing ? 'hidden' : undefined }}>
       <style>{PET_MOTION_KEYFRAMES_CSS}</style>
       {actors.map((actor, index) => (
         <PetActor
@@ -417,7 +420,7 @@ export function PetOverlay(): React.JSX.Element {
           +{hidden}
         </span>
       ) : null}
-    </>
+    </div>
   )
 }
 
