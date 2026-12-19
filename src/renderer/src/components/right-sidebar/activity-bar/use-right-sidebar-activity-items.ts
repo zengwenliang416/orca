@@ -74,6 +74,8 @@ export function useRightSidebarActivityBot(rightSidebarOpen: boolean): Bot | nul
   return useBotForWorkspace(isFolderWorkspace ? physicalOwnerId : null)
 }
 
+/** The active workspace's right-sidebar tabs. `isBotPage` is true on a bot's or a group's home,
+ *  which lead with Home and keep the bot-page tab order. */
 export function useRightSidebarActivityItems({
   rightSidebarOpen,
   bot,
@@ -149,7 +151,6 @@ export function useRightSidebarActivityItems({
     s.rightSidebarOpen && !creatingWorktree ? getActiveChecksStatus(s) : null
   )
 
-  // A bot's page labels every tab (labeledTab): Home, Connectors, Chats, Files.
   const activityItems = useMemo<ActivityBarItem[]>(() => {
     const builtInItems = getDefaultRightSidebarActivityItems({
       t,
@@ -173,7 +174,7 @@ export function useRightSidebarActivityItems({
         builtInTabNames(builtInItems, t)
       ).map((item) => ({
         ...item,
-        labeledTab: isBot
+        labeledTab: showsHomeTab
       }))
     ]
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
@@ -229,6 +230,6 @@ export function useRightSidebarActivityItems({
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
-    isBotPage: isBot
+    isBotPage: showsHomeTab
   }
 }
