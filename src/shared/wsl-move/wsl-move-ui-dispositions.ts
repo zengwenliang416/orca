@@ -223,6 +223,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_gitBlameStatusBarDefaultAdded',
   '_grokStatusBarDefaultAdded',
   '_hostWorktreeCardPropertyDefaulted',
+  '_petTuanziPairingMigrated',
   '_inlineAgentsDefaultedForAllUsers',
   '_inlineAgentsDefaultedForExperiment',
   '_jiraIssueWorktreeCardPropertyDefaulted',

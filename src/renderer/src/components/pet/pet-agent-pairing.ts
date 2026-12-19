@@ -1,12 +1,8 @@
 import type { CustomPet } from '../../../../shared/pets/pet-types'
+import { TUANZI_PET_BY_AGENT_TYPE } from '../../../../shared/pets/tuanzi-pets'
 import { DEFAULT_PET_ID, GREMLIN_PET_ID, OPENCODE_PET_ID, isBundledPetId } from './pet-model-ids'
 
 const BUNDLED_PET_ORDER = [DEFAULT_PET_ID, OPENCODE_PET_ID, GREMLIN_PET_ID] as const
-
-/** Kinds whose pet is the user's chosen pet (`petId`) rather than a per-kind pairing. */
-export function petAgentUsesChosenPet(agentType: string): boolean {
-  return agentType === 'claude'
-}
 
 function isKnownPetId(id: string, customPets: readonly Pick<CustomPet, 'id'>[]): boolean {
   return isBundledPetId(id) || customPets.some((pet) => pet.id === id)
@@ -31,15 +27,14 @@ export function knownPetIdByAgentType(
   return Object.fromEntries(
     Object.entries(raw).filter(
       (pair): pair is [string, string] =>
-        typeof pair[1] === 'string' &&
-        !petAgentUsesChosenPet(pair[0]) &&
-        isKnownPetId(pair[1], customPets)
+        typeof pair[1] === 'string' && isKnownPetId(pair[1], customPets)
     )
   )
 }
 
-/** The pet that stands for each agent kind, in roster order: Claude's is the chosen pet, a saved choice wins for
- *  the others, and the rest take the other bundled pets in turn, so kinds shown together look different. */
+/** The pet that stands for each agent kind, in roster order: a pick saved for the kind wins, then the kind's own pet
+ *  (Claude, Codex and Antigravity each have one), and the rest take the other bundled pets in turn, skipping the
+ *  chosen pet, so kinds shown together look different. */
 export function petIdsForAgentTypes(
   agentTypes: readonly string[],
   {
@@ -57,10 +52,13 @@ export function petIdsForAgentTypes(
   let nextDefault = 0
   for (const agentType of agentTypes) {
     const saved = petIdByAgentType[agentType]
-    if (petAgentUsesChosenPet(agentType)) {
-      pets.set(agentType, petId)
-    } else if (saved !== undefined && isKnownPetId(saved, customPets)) {
+    const own = Object.hasOwn(TUANZI_PET_BY_AGENT_TYPE, agentType)
+      ? TUANZI_PET_BY_AGENT_TYPE[agentType]
+      : undefined
+    if (saved !== undefined && isKnownPetId(saved, customPets)) {
       pets.set(agentType, saved)
+    } else if (own !== undefined) {
+      pets.set(agentType, own)
     } else {
       pets.set(agentType, others[nextDefault % others.length])
       nextDefault += 1

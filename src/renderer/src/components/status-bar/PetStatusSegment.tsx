@@ -26,10 +26,10 @@ import { agentHostName } from '../../../../shared/agent-launch/catalog/agent-hos
 import type { CustomPet } from '../../../../shared/pets/pet-types'
 import { usePetAgentRoster } from '../pet/use-pet-agent-roster'
 import { PET_UNKNOWN_AGENT_TYPE, comparePetAgentTypes } from '../pet/pet-agent-roster'
-import { petAgentUsesChosenPet, petIdsForAgentTypes } from '../pet/pet-agent-pairing'
+import { petIdsForAgentTypes } from '../pet/pet-agent-pairing'
 
-// Claude and Codex always listed so their pets can be picked before they run.
-const ALWAYS_LISTED_AGENT_TYPES = ['claude', 'codex']
+// Kinds with their own pets always listed so their pets can be picked before they run.
+const ALWAYS_LISTED_AGENT_TYPES = ['claude', 'codex', 'antigravity']
 
 function PetPerAgentMenu({ customPets }: { customPets: CustomPet[] }): React.JSX.Element {
   const t = useTranslate()
@@ -58,7 +58,6 @@ function PetPerAgentMenu({ customPets }: { customPets: CustomPet[] }): React.JSX
       <DropdownMenuPortal>
         <DropdownMenuSubContent className="min-w-[200px]">
           {agentTypes.map((agentType) => {
-            const chosen = petAgentUsesChosenPet(agentType)
             const current = pets.get(agentType)
             const saved = petIdByAgentType[agentType]
             const kindLabel =
@@ -75,35 +74,25 @@ function PetPerAgentMenu({ customPets }: { customPets: CustomPet[] }): React.JSX
                 </DropdownMenuSubTrigger>
                 <DropdownMenuPortal>
                   <DropdownMenuSubContent className="min-w-[180px]">
-                    {chosen ? null : (
-                      <>
-                        <DropdownMenuItem
-                          onSelect={() => appStoreActions.setPetIdForAgentType(agentType, null)}
-                        >
-                          <span className="flex w-4 items-center justify-center">
-                            {saved === undefined ? (
-                              <Check className="size-3.5" aria-hidden />
-                            ) : null}
-                          </span>
-                          {t(
-                            'auto.components.status.bar.PetStatusSegment.petPerAgentDefault',
-                            'Default'
-                          )}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                      </>
-                    )}
+                    <DropdownMenuItem
+                      onSelect={() => appStoreActions.setPetIdForAgentType(agentType, null)}
+                    >
+                      <span className="flex w-4 items-center justify-center">
+                        {saved === undefined ? <Check className="size-3.5" aria-hidden /> : null}
+                      </span>
+                      {t(
+                        'auto.components.status.bar.PetStatusSegment.petPerAgentDefault',
+                        'Default'
+                      )}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
                     {choices.map((choice) => (
                       <DropdownMenuItem
                         key={choice.id}
-                        onSelect={() =>
-                          chosen
-                            ? appStoreActions.setPetId(choice.id)
-                            : appStoreActions.setPetIdForAgentType(agentType, choice.id)
-                        }
+                        onSelect={() => appStoreActions.setPetIdForAgentType(agentType, choice.id)}
                       >
                         <span className="flex w-4 items-center justify-center">
-                          {(chosen || saved !== undefined) && choice.id === current ? (
+                          {saved !== undefined && choice.id === current ? (
                             <Check className="size-3.5" aria-hidden />
                           ) : null}
                         </span>
