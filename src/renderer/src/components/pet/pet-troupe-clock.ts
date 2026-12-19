@@ -187,8 +187,7 @@ export function createPetTroupeClock<Timer>(host: PetTroupeClockHost<Timer>): Pe
     const pets = pinStillPets(
       ordered.map(([, cast]) => cast.spec),
       obstacles,
-      stage,
-      host.random
+      stage
     )
     const placed = placePetTroupe(members, [...pets, ...obstacles], stage, host.random)
     const moved = placed.some((m) => {

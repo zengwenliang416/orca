@@ -1,7 +1,6 @@
 import {
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -13,7 +12,6 @@ import { useDocumentVisible } from './use-document-visible'
 import { usePetUrl } from './usePetUrl'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
-import { useTranslate } from '@/i18n/use-translate'
 import {
   petSheetIsDirectional,
   petStrideAnimation,
@@ -22,7 +20,7 @@ import {
 } from './pet-agent-state'
 import { usePetFootInset } from './pet-foot-inset'
 import { petVisibleFit } from './pet-visible-fit'
-import { PET_UNKNOWN_AGENT_TYPE, petTroupeCast, type PetAgentActivity } from './pet-agent-roster'
+import type { PetAgentActivity } from './pet-agent-roster'
 import { usePetAgentRoster } from './use-pet-agent-roster'
 import { petIdsForAgentTypes } from './pet-agent-pairing'
 import {
@@ -44,11 +42,9 @@ import { usePetPerchedPointer, type PetSlot } from './use-pet-composer-perch'
 import { useWindowActive } from '@/lib/window-activity/use-window-active'
 import { petTuckClipPath, type PetPerchRect } from './pet-composer-perch'
 import { createPetTroupeClock, type PetTroupeClock } from './pet-troupe-clock'
-import { PET_TROUPE_GAP_PX } from './pet-troupe'
 
 type PetActorProps = {
-  // Null for the lone pet shown while no agent kind has a fresh session.
-  agentType: string | null
+  agentType: string
   petId: string
   activity: PetAgentActivity
   slot: PetSlot
@@ -72,7 +68,6 @@ function PetActor({
   motionAllowed,
   setDraggingCount
 }: PetActorProps): React.JSX.Element {
-  const t = useTranslate()
   const chosenSize = useAppStoreKey('petSize')
   const { url, sprite, detected } = usePetUrl(petId)
   const sheet = petSheetShape(sprite)
@@ -162,12 +157,7 @@ function PetActor({
   }, [mirrored, motionAllowed, url])
   const badge = stride.pause === 'nap' ? 'z' : petActivityBadge(activity)
   // Shown only as the hover tooltip; the pet wears nothing but its state badge.
-  const name =
-    agentType === null
-      ? null
-      : agentType === PET_UNKNOWN_AGENT_TYPE
-        ? t('auto.components.pet.PetOverlay.unknownAgentLabel', 'Agent')
-        : agentHostName(agentType)
+  const name = agentHostName(agentType)
 
   return (
     // Only the content-fit wrapper takes pointer events so empty overlay space cannot block app chrome.
@@ -175,7 +165,7 @@ function PetActor({
       ref={overlayRef}
       aria-hidden
       className="pointer-events-none fixed z-40"
-      data-pet-agent-type={agentType ?? ''}
+      data-pet-agent-type={agentType}
       data-pet-activity={activity}
       data-pet-stride={stride.moving ? 'walk' : (stride.pause ?? '')}
       style={{
@@ -276,7 +266,7 @@ function PetActor({
                 </div>
               </div>
             </div>
-            {hovering && !dragging && name !== null ? (
+            {hovering && !dragging ? (
               // The kind's name shows only while the pointer rests on the pet, above its head and badge.
               <span
                 data-pet-name
@@ -314,8 +304,6 @@ function PetActor({
   )
 }
 
-const LONE_PET = [{ agentType: null, activity: 'idle' as const }]
-
 function newestPerchRect(rects: Readonly<Record<string, PetPerchRect>>): PetPerchRect | null {
   return Object.values(rects).at(-1) ?? null
 }
@@ -338,23 +326,11 @@ export function PetOverlay(): React.JSX.Element {
   const newestRect = useAppStoreKey('petPerchComposerRects', newestPerchRect)
   const perchRect = perchOn ? newestRect : null
   const roster = usePetAgentRoster()
-  const { shown, hidden } = petTroupeCast(roster)
-  const [more, moreRef] = useState<HTMLElement | null>(null)
-  const moreWidth = hidden > 0 ? (more?.offsetWidth ?? 24) : 0
-  // The "+N" mark takes the right end of the edge, so the pets walk only the rest.
-  const stage = useMemo(
-    () =>
-      perchRect && {
-        ...perchRect,
-        width: Math.max(0, perchRect.width - (moreWidth > 0 ? moreWidth + PET_TROUPE_GAP_PX : 0))
-      },
-    [perchRect, moreWidth]
-  )
   const [clock] = useState(() => createPetTroupeClock(browserClockHost))
   useEffect(() => clock.dispose, [clock])
   useLayoutEffect(() => {
-    clock.setStage(stage)
-  }, [clock, stage])
+    clock.setStage(perchRect)
+  }, [clock, perchRect])
   useLayoutEffect(() => {
     clock.setMotion(motionAllowed)
   }, [clock, motionAllowed])
@@ -375,51 +351,27 @@ export function PetOverlay(): React.JSX.Element {
   const petId = useAppStoreKey('petId')
   const petIdByAgentType = useAppStoreKey('petIdByAgentType')
   const customPets = useAppStoreKey('customPets')
-  const actors: readonly { agentType: string | null; activity: PetAgentActivity }[] =
-    shown.length > 0 ? shown : LONE_PET
   const petIds = petIdsForAgentTypes(
-    shown.map((group) => group.agentType),
+    roster.map((group) => group.agentType),
     { petId, petIdByAgentType, customPets }
   )
   return (
     <div className="contents" style={{ visibility: capturing ? 'hidden' : undefined }}>
       <style>{PET_MOTION_KEYFRAMES_CSS}</style>
-      {actors.map((actor, index) => (
+      {roster.map((actor, index) => (
         <PetActor
-          // The lone pet is Claude's, so it carries its walk on when Claude's sessions appear.
-          key={actor.agentType ?? 'claude'}
+          key={actor.agentType}
           agentType={actor.agentType}
-          petId={(actor.agentType !== null && petIds.get(actor.agentType)) || petId}
+          petId={petIds.get(actor.agentType) ?? petId}
           activity={actor.activity}
-          slot={{ key: actor.agentType ?? 'claude', index, count: actors.length }}
+          slot={{ key: actor.agentType, index, count: roster.length }}
           dropped={dropped}
-          perchRect={stage}
+          perchRect={perchRect}
           clock={clock}
           motionAllowed={motionAllowed}
           setDraggingCount={setDraggingCount}
         />
       ))}
-      {hidden > 0 ? (
-        <span
-          ref={moreRef}
-          aria-hidden
-          data-pet-more={hidden}
-          className="pointer-events-none fixed z-40 rounded-sm border border-border/60 bg-background/85 px-1 text-[10px] leading-4 text-muted-foreground"
-          style={
-            perchRect
-              ? {
-                  left: perchRect.left + perchRect.width - moreWidth,
-                  top: Math.max(0, perchRect.top - 18)
-                }
-              : {
-                  left: Math.min(dropped.position.x + size + 2, window.innerWidth - moreWidth),
-                  top: dropped.position.y + size - 18
-                }
-          }
-        >
-          +{hidden}
-        </span>
-      ) : null}
     </div>
   )
 }

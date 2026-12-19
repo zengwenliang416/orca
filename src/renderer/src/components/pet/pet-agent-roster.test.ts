@@ -7,10 +7,8 @@ import {
   PET_SING_HOLD_MS,
   PET_TOOL_DEBOUNCE_MS,
   createPetAgentRosterSelector,
-  petTroupeCast,
   petToolActs,
-  selectPetAgentRoster,
-  type PetAgentGroup
+  selectPetAgentRoster
 } from './pet-agent-roster'
 import { petStrideAnimation, type PetStride } from './pet-agent-state'
 
@@ -39,7 +37,7 @@ const done = (paneKey: string, overrides: Partial<AgentStatusEntry> = {}) =>
 function roster(
   entries: AgentStatusEntry[],
   acknowledgedAgentsByPaneKey: Record<string, number> = {},
-  clockNow = NOW + PET_DANCE_MS
+  clockNow = NOW + 1
 ) {
   return selectPetAgentRoster(
     { entries, acknowledgedAgentsByPaneKey, now: NOW, staleAfterMs: 1_000, clockNow },
@@ -56,9 +54,10 @@ describe('selectPetAgentRoster failure', () => {
     mainAgent: { state: 'done' as const, outcome: 'failure' as const, stateStartedAt: NOW }
   }
 
-  it('shows an unread failed turn as failed until it is acknowledged', () => {
+  it('shows an unread failed turn as failed for the finish, and none once acknowledged or over', () => {
     expect(roster([done('a', failed)])).toEqual(['claude:failed'])
-    expect(roster([done('a', failed)], { a: NOW })).toEqual(['claude:idle'])
+    expect(roster([done('a', failed)], { a: NOW })).toEqual([])
+    expect(roster([done('a', failed)], {}, NOW + PET_DANCE_MS)).toEqual([])
     expect(
       roster([done('a', { mainAgent: { ...failed.mainAgent, outcome: 'interruption' } })])
     ).toEqual(['claude:review'])
@@ -77,7 +76,7 @@ describe('selectPetAgentRoster acknowledgement', () => {
     expect(roster([done('a')])).toEqual(['claude:review'])
     expect(roster([done('a')], { a: NOW - 1 })).toEqual(['claude:review'])
     expect(roster([done('a')], { b: NOW })).toEqual(['claude:review'])
-    expect(roster([done('a')], { a: NOW })).toEqual(['claude:idle'])
+    expect(roster([done('a')], { a: NOW })).toEqual([])
     expect(roster([done('a'), done('b')], { a: NOW })).toEqual(['claude:review'])
   })
 
@@ -86,23 +85,60 @@ describe('selectPetAgentRoster acknowledgement', () => {
       sessionBoundary: true,
       stateHistory: [{ state: 'done', prompt: '', startedAt: NOW - 500 }]
     })
-    expect(roster([boundary], { a: NOW - 500 })).toEqual(['claude:idle'])
+    expect(roster([boundary], { a: NOW - 500 })).toEqual([])
     expect(roster([boundary])).toEqual(['claude:review'])
   })
 })
 
 describe('selectPetAgentRoster groups', () => {
-  it('shows one group per agent kind with a fresh session, Claude first, and none for stale kinds', () => {
-    const stale = entry('g', 'working', { agentType: 'gemini', updatedAt: NOW - 5_000 })
+  it('shows one group per running Claude, Codex or Antigravity kind, in that order, and none for stale kinds', () => {
+    const stale = entry('g', 'working', { agentType: 'codex', updatedAt: NOW - 5_000 })
     expect(
       roster([
+        entry('a', 'working', { agentType: 'antigravity' }),
         entry('x', 'working', { agentType: 'codex' }),
         entry('c', 'waiting'),
-        stale,
-        entry('o', 'working', { agentType: undefined })
+        stale
       ])
-    ).toEqual(['claude:waiting', 'codex:thinking', 'unknown:thinking'])
+    ).toEqual(['claude:waiting', 'codex:thinking', 'antigravity:thinking'])
     expect(roster([stale])).toEqual([])
+  })
+
+  it('gives no pet to an unknown, missing or other agent kind', () => {
+    expect(
+      roster([
+        entry('u', 'waiting', { agentType: 'unknown' }),
+        entry('o', 'working', { agentType: undefined }),
+        entry('g', 'blocked', { agentType: 'gemini' }),
+        entry('x', 'working', { agentType: 'codex' })
+      ])
+    ).toEqual(['codex:thinking'])
+    expect(roster([entry('u', 'working', { agentType: 'unknown' })])).toEqual([])
+  })
+
+  it('puts a kind away once all its sessions are done and read, or their finish is over', () => {
+    const acks = { a: NOW, b: NOW }
+    expect(roster([done('a'), done('b', succeeded)], acks)).toEqual([])
+    expect(roster([done('a'), done('b', succeeded)], {}, NOW + PET_DANCE_MS)).toEqual([])
+    expect(
+      roster([done('a'), entry('x', 'done', { agentType: 'codex' }), entry('w', 'working')], {
+        a: NOW,
+        x: NOW
+      })
+    ).toEqual(['claude:thinking'])
+  })
+
+  it('keeps a remote session that went quiet long ago away when a restart restamps its receipt', () => {
+    const restamped = entry('r', 'waiting', {
+      agentType: 'codex',
+      updatedAt: NOW - 8 * 24 * 60 * 60 * 1000,
+      evidenceObservedAt: NOW - 8 * 24 * 60 * 60 * 1000,
+      mirroredEvidenceReceivedAt: NOW
+    })
+    expect(roster([restamped])).toEqual([])
+    expect(
+      roster([{ ...restamped, evidenceObservedAt: NOW - 200, mirroredEvidenceReceivedAt: NOW }])
+    ).toEqual(['codex:waiting'])
   })
 
   it('shows the session that most needs the user: waiting, then work, then unread finish, then idle', () => {
@@ -115,7 +151,7 @@ describe('selectPetAgentRoster groups', () => {
     expect(roster([read, working, unread], acks)).toEqual(['claude:running'])
     expect(roster([read, unread], acks)).toEqual(['claude:review'])
     expect(roster([unread, waiting, working, read], acks)).toEqual(['claude:waiting'])
-    expect(roster([read], acks)).toEqual(['claude:idle'])
+    expect(roster([read], acks)).toEqual([])
   })
 })
 
@@ -164,12 +200,12 @@ describe('session activity', () => {
 
   it('dances briefly only after a turn marked a success, and otherwise stands for review', () => {
     expect(roster([done('a', succeeded)], {}, NOW + 1)).toEqual(['claude:dancing'])
-    expect(roster([done('a', succeeded)], {}, NOW + PET_DANCE_MS)).toEqual(['claude:review'])
+    expect(roster([done('a', succeeded)], {}, NOW + PET_DANCE_MS)).toEqual([])
     expect(roster([done('a')], {}, NOW + 1)).toEqual(['claude:review'])
     expect(roster([done('a', { ...succeeded, interrupted: true })], {}, NOW + 1)).toEqual([
       'claude:review'
     ])
-    expect(roster([done('a')], { a: NOW }, NOW + 1)).toEqual(['claude:idle'])
+    expect(roster([done('a')], { a: NOW }, NOW + 1)).toEqual([])
   })
 
   it('holds a working pose through quick tool switches, then follows a lasting one', () => {
@@ -396,7 +432,7 @@ describe('createPetAgentRosterSelector', () => {
     ).toEqual([])
   })
 
-  it('re-reads on a dance clock tick so the dance ends without a status update', () => {
+  it('re-reads on a dance clock tick so the finished pet goes without a status update', () => {
     let clock = NOW + 1
     const select = createPetAgentRosterSelector(
       () => NOW,
@@ -411,38 +447,6 @@ describe('createPetAgentRosterSelector', () => {
     expect(select(slice, 0).map((g) => g.activity)).toEqual(['dancing'])
     clock = NOW + PET_DANCE_MS
     expect(select(slice, 0).map((g) => g.activity)).toEqual(['dancing'])
-    expect(select(slice, 1).map((g) => g.activity)).toEqual(['review'])
-  })
-})
-
-describe('petTroupeCast', () => {
-  const group = (agentType: string, activity: PetAgentGroup['activity']): PetAgentGroup => ({
-    agentType,
-    activity,
-    revisitAt: null
-  })
-
-  it('draws at most three pets, choosing waiting, then work, then unread finishes, then idle', () => {
-    const roster = [
-      group('claude', 'idle'),
-      group('codex', 'review'),
-      group('cursor', 'running'),
-      group('gemini', 'waiting'),
-      group('opencode', 'thinking')
-    ]
-    const { shown, hidden } = petTroupeCast(roster)
-    expect(shown.map((g) => g.agentType)).toEqual(['cursor', 'gemini', 'opencode'])
-    expect(hidden).toBe(2)
-  })
-
-  it('breaks ties by kind order, Claude first, and hides nothing at three or fewer', () => {
-    const roster = [
-      group('claude', 'idle'),
-      group('codex', 'idle'),
-      group('gemini', 'idle'),
-      group('opencode', 'idle')
-    ]
-    expect(petTroupeCast(roster)).toEqual({ shown: roster.slice(0, 3), hidden: 1 })
-    expect(petTroupeCast(roster.slice(0, 3)).hidden).toBe(0)
+    expect(select(slice, 1)).toEqual([])
   })
 })

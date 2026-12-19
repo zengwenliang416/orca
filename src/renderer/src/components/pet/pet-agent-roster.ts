@@ -2,7 +2,11 @@ import type {
   AgentStatusEntry,
   AgentType
 } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { isAgentStatusFresh } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import {
+  agentStatusAuthorityObservedAt,
+  isAgentStatusFresh
+} from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { PET_AGENT_TYPES } from '../../../../shared/pets/tuanzi-pets'
 import { mainAgentDoneAt } from '../../../../shared/agent-status/lifecycle/main-agent-status'
 import {
   agentAttentionTurnAt,
@@ -20,6 +24,7 @@ export type PetAgentActivity =
   | 'dancing'
   | 'failed'
 
+/** How long an unread finished turn shows its pose (a dance, ✓ or ✗) before its kind's pet goes. */
 export const PET_DANCE_MS = 4000
 /** A working kind holds its pose at least this long, so quick tool switches do not flicker it. */
 export const PET_TOOL_DEBOUNCE_MS = 1500
@@ -27,9 +32,6 @@ export const PET_TOOL_DEBOUNCE_MS = 1500
 export const PET_SING_HOLD_MS = 3000
 /** Least time between the end of one song and the start of the next. */
 export const PET_SING_GAP_MS = 8000
-
-/** Kind of the agent that wrote no agentType. */
-export const PET_UNKNOWN_AGENT_TYPE = 'unknown'
 
 /** Tools that change files or run commands, matched case-insensitively across providers' spellings. */
 const ACTING_TOOL = new RegExp(
@@ -115,15 +117,41 @@ export function petSessionActivity(
   if (!isAgentTurnUnacknowledged(acknowledgedAt, agentAttentionTurnAt(entry))) {
     return result('idle')
   }
-  if (turnFailed(entry)) {
-    return result('failed')
-  }
   const endedAt = entry.turnEndedAt ?? mainAgentDoneAt(entry) ?? entry.stateStartedAt
-  const danceEndsAt = endedAt + PET_DANCE_MS
-  if (turnSucceeded(entry) && now < danceEndsAt) {
-    return result('dancing', danceEndsAt)
+  const finishEndsAt = endedAt + PET_DANCE_MS
+  if (now >= finishEndsAt) {
+    return result('idle')
   }
-  return result('review')
+  if (turnFailed(entry)) {
+    return result('failed', finishEndsAt)
+  }
+  return result(turnSucceeded(entry) ? 'dancing' : 'review', finishEndsAt)
+}
+
+/** A session keeps its kind's pet out while it works or waits for the user, and for PET_DANCE_MS after an unread
+ *  finish; a read finish, an older one, or idle leaves it out. */
+function sessionKeepsPet(entry: AgentStatusEntry, activity: PetAgentActivity): boolean {
+  return entry.state !== 'done' || activity !== 'idle'
+}
+
+function isPetAgentType(
+  agentType: string | undefined
+): agentType is (typeof PET_AGENT_TYPES)[number] {
+  return (PET_AGENT_TYPES as readonly (string | undefined)[]).includes(agentType)
+}
+
+/** Fresh for the shared status readers, and also by the authority's own clock: a mirrored row's local receipt is
+ *  restamped on restart, which must not bring back a remote session that went quiet long ago. */
+export function isPetStatusFresh(
+  entry: AgentStatusEntry,
+  now: number,
+  staleAfterMs: number
+): boolean {
+  return (
+    isAgentStatusFresh(entry, now, staleAfterMs) &&
+    (entry.structuredHostOwned === true ||
+      now - agentStatusAuthorityObservedAt(entry) <= staleAfterMs)
+  )
 }
 
 export type PetAgentGroup = {
@@ -154,25 +182,19 @@ export type PetAgentRosterInput = {
   clockNow: number
 }
 
-/** Claude leads, then the other kinds by name, so each pet keeps its place while others come and go. */
+/** The fixed kind order: Claude, Codex, Antigravity. */
 export function comparePetAgentTypes(a: string, b: string): number {
-  if (a === b) {
-    return 0
-  }
-  if (a === 'claude') {
-    return -1
-  }
-  if (b === 'claude') {
-    return 1
-  }
-  return a < b ? -1 : 1
+  return (
+    (PET_AGENT_TYPES as readonly string[]).indexOf(a) -
+    (PET_AGENT_TYPES as readonly string[]).indexOf(b)
+  )
 }
 
 function earliest(a: number | null, b: number | null): number | null {
   return a === null ? b : b === null ? a : Math.min(a, b)
 }
 
-/** One group per agent kind with a fresh session, showing what its most attention-worthy session does. A working
+/** One group per pet kind (Claude, Codex, Antigravity) with a fresh session that keeps its pet out, showing what its most attention-worthy session does. A working
  *  kind keeps its pose for PET_TOOL_DEBOUNCE_MS before switching to another working pose, and sings again only
  *  PET_SING_GAP_MS after its last song. */
 export function selectPetAgentRoster(
@@ -182,10 +204,10 @@ export function selectPetAgentRoster(
   const panes = new Map<string, PetPaneMemory>()
   const best = new Map<string, PetAgentGroup>()
   for (const entry of entries) {
-    if (!isAgentStatusFresh(entry, now, staleAfterMs)) {
+    const agentType = entry.agentType
+    if (!isPetAgentType(agentType) || !isPetStatusFresh(entry, now, staleAfterMs)) {
       continue
     }
-    const agentType = entry.agentType || PET_UNKNOWN_AGENT_TYPE
     const session = petSessionActivity(
       entry,
       acknowledgedAgentsByPaneKey[entry.paneKey] ?? 0,
@@ -193,6 +215,9 @@ export function selectPetAgentRoster(
       memory.panes.get(entry.paneKey)
     )
     panes.set(entry.paneKey, session.pane)
+    if (!sessionKeepsPet(entry, session.activity)) {
+      continue
+    }
     const current = best.get(agentType)
     if (!current || ACTIVITY_RANK[session.activity] > ACTIVITY_RANK[current.activity]) {
       best.set(agentType, { agentType, activity: session.activity, revisitAt: session.revisitAt })
@@ -238,27 +263,6 @@ export function selectPetAgentRoster(
   }
   roster.sort((a, b) => comparePetAgentTypes(a.agentType, b.agentType))
   return { roster, memory: { panes, kinds } }
-}
-
-/** Most pets drawn at once; further kinds show as a "+N" mark. */
-export const PET_TROUPE_LIMIT = 3
-
-/** The kinds that get a pet: the `limit` that most need the user (waiting, then work, then an unread finish, then
- *  idle; ties by kind order), kept in roster order; `hidden` counts the rest. */
-export function petTroupeCast(
-  roster: readonly PetAgentGroup[],
-  limit = PET_TROUPE_LIMIT
-): { shown: PetAgentGroup[]; hidden: number } {
-  const byNeed = [...roster].sort(
-    (a, b) =>
-      ACTIVITY_RANK[b.activity] - ACTIVITY_RANK[a.activity] ||
-      comparePetAgentTypes(a.agentType, b.agentType)
-  )
-  const kept = new Set(byNeed.slice(0, limit).map((group) => group.agentType))
-  return {
-    shown: roster.filter((group) => kept.has(group.agentType)),
-    hidden: roster.length - kept.size
-  }
 }
 
 function petAgentRosterKey(roster: readonly PetAgentGroup[]): string {

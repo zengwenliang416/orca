@@ -24,28 +24,14 @@ import { customPetLabel, petImportFailureText } from '../pet/pet-import-failure-
 import { appStoreActions } from '@/store/actions'
 import { agentHostName } from '../../../../shared/agent-launch/catalog/agent-host-name'
 import type { CustomPet } from '../../../../shared/pets/pet-types'
-import { usePetAgentRoster } from '../pet/use-pet-agent-roster'
-import { PET_UNKNOWN_AGENT_TYPE, comparePetAgentTypes } from '../pet/pet-agent-roster'
 import { petIdsForAgentTypes } from '../pet/pet-agent-pairing'
-
-// Kinds with their own pets always listed so their pets can be picked before they run.
-const ALWAYS_LISTED_AGENT_TYPES = ['claude', 'codex', 'antigravity']
+import { PET_AGENT_TYPES } from '../../../../shared/pets/tuanzi-pets'
 
 function PetPerAgentMenu({ customPets }: { customPets: CustomPet[] }): React.JSX.Element {
   const t = useTranslate()
   const petId = useAppStoreKey('petId')
   const petIdByAgentType = useAppStoreKey('petIdByAgentType')
-  const roster = usePetAgentRoster()
-  // Active kinds first, as the overlay pairs them, so the menu shows the pets on screen.
-  const pairingOrder = [
-    ...new Set([
-      ...roster.map((group) => group.agentType),
-      ...ALWAYS_LISTED_AGENT_TYPES,
-      ...Object.keys(petIdByAgentType)
-    ])
-  ]
-  const pets = petIdsForAgentTypes(pairingOrder, { petId, petIdByAgentType, customPets })
-  const agentTypes = [...pairingOrder].sort(comparePetAgentTypes)
+  const pets = petIdsForAgentTypes(PET_AGENT_TYPES, { petId, petIdByAgentType, customPets })
   const choices = [
     ...BUNDLED_PETS.map((pet) => ({ id: pet.id, label: pet.label })),
     ...customPets.map((pet) => ({ id: pet.id, label: customPetLabel(pet, t) }))
@@ -57,13 +43,10 @@ function PetPerAgentMenu({ customPets }: { customPets: CustomPet[] }): React.JSX
       </DropdownMenuSubTrigger>
       <DropdownMenuPortal>
         <DropdownMenuSubContent className="min-w-[200px]">
-          {agentTypes.map((agentType) => {
+          {PET_AGENT_TYPES.map((agentType) => {
             const current = pets.get(agentType)
             const saved = petIdByAgentType[agentType]
-            const kindLabel =
-              agentType === PET_UNKNOWN_AGENT_TYPE
-                ? t('auto.components.pet.PetOverlay.unknownAgentLabel', 'Agent')
-                : agentHostName(agentType)
+            const kindLabel = agentHostName(agentType)
             return (
               <DropdownMenuSub key={agentType}>
                 <DropdownMenuSubTrigger>

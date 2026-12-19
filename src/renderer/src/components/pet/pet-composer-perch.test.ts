@@ -3,9 +3,7 @@ import {
   PET_PERCH_MIN_SIZE,
   composerStackPerchEdge,
   perchObstacles,
-  petPerchFitSize,
-  shouldPetPerchWalk,
-  type PetPerchWalkGate
+  petPerchFitSize
 } from './pet-composer-perch'
 
 describe('composerStackPerchEdge', () => {
@@ -53,34 +51,6 @@ describe('composerStackPerchEdge', () => {
 
   it('has no edge while the composer is not laid out', () => {
     expect(composerStackPerchEdge({ left: 0, top: 0, width: 0, height: 0 }, null, null)).toBeNull()
-  })
-})
-
-describe('shouldPetPerchWalk', () => {
-  const walkable: PetPerchWalkGate = {
-    perch: 'walk',
-    activity: 'idle',
-    dragging: false,
-    hovering: false
-  }
-
-  it('walks while idle, thinking or running and nobody holds or hovers the pet', () => {
-    for (const activity of ['idle', 'thinking', 'running'] as const) {
-      expect(shouldPetPerchWalk({ ...walkable, activity })).toBe(true)
-    }
-    const blockers: Partial<PetPerchWalkGate>[] = [
-      { activity: 'singing' },
-      { activity: 'waiting' },
-      { activity: 'review' },
-      { activity: 'dancing' },
-      { dragging: true },
-      { hovering: true },
-      { perch: 'still' },
-      { perch: 'still', activity: 'running' }
-    ]
-    for (const blocker of blockers) {
-      expect(shouldPetPerchWalk({ ...walkable, ...blocker })).toBe(false)
-    }
   })
 })
 

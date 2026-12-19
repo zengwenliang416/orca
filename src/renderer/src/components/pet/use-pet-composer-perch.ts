@@ -6,12 +6,11 @@ import { usePetPointerInteraction, type PetPointerInteraction } from './usePetPo
 import {
   PET_STILL_PERCH_SINK,
   petPerchFitSize,
-  shouldPetPerchWalk,
   type PetPerchRect,
   type PetPerchStyle,
   type PetSpriteBox
 } from './pet-composer-perch'
-import { petPerchBusyness, petPerchGait, petPerchHopMs } from './pet-perch-walk'
+import { petPerchBusyness } from './pet-perch-walk'
 import type { PetTroupeClock, PetTroupePose } from './pet-troupe-clock'
 import type { PetStride } from './pet-agent-state'
 
@@ -58,8 +57,8 @@ export type PetPerchedPointer = {
 
 const STANDING: PetTroupePose = { facing: 'right', moving: false, pause: null }
 
-/** Casts the pet into the troupe on `perchRect` while perching is on, where the shared clock walks it; else places
- *  it beside the others at the dropped position. Dragging any pet turns perching off and moves the dropped position. */
+/** Casts the pet into the troupe on `perchRect` while perching is on, where it lies still in the row along the
+ *  edge's right end; else places it beside the others at the dropped position. Dragging any pet turns perching off and moves the dropped position. */
 export function usePetPerchedPointer({
   size: chosenSize,
   perch,
@@ -97,15 +96,8 @@ export function usePetPerchedPointer({
     }
     dropped.moveTo({ x: next.x + offsetX, y: next.y })
   })
-  const still = perch === 'still'
-  const sinkPx = still ? Math.round(sprite.height * PET_STILL_PERCH_SINK) : 0
-  const walks = shouldPetPerchWalk({
-    perch,
-    activity,
-    dragging: pointer.dragging,
-    hovering: pointer.hovering
-  })
-  const gait = walks ? petPerchGait(activity) : null
+  const tucked = perch === 'still'
+  const sinkPx = tucked ? Math.round(sprite.height * PET_STILL_PERCH_SINK) : 0
   useLayoutEffect(() => {
     if (!perched || !overlay) {
       return
@@ -116,10 +108,10 @@ export function usePetPerchedPointer({
         key: slot.key,
         width: sprite.width,
         reach,
-        gait,
+        gait: null,
         busy: petPerchBusyness(activity),
         hops: !directional,
-        ...(still ? { still: true as const } : {})
+        still: true
       },
       size,
       height: sprite.height,
@@ -136,10 +128,8 @@ export function usePetPerchedPointer({
     sprite.width,
     sprite.height,
     reach,
-    gait,
     activity,
     directional,
-    still,
     sinkPx,
     size
   ])
@@ -156,15 +146,10 @@ export function usePetPerchedPointer({
   }, [clock, perched, overlay, slot.key])
   return {
     size,
-    stride: {
-      facing: perched ? pose.facing : 'right',
-      moving: perched && gait !== null && pose.moving,
-      pause: perched && gait !== null ? pose.pause : null,
-      hopMs: gait && !directional ? petPerchHopMs(gait.speedPxPerS[0]) : null
-    },
+    stride: { facing: perched ? pose.facing : 'right', moving: false, pause: null, hopMs: null },
     pointer: { ...pointer, position },
     perched,
-    tuckedPx: perched && still ? sinkPx : null,
+    tuckedPx: perched && tucked ? sinkPx : null,
     overlayRef,
     spriteRef,
     badgeRef

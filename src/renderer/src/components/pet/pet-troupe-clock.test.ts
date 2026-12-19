@@ -118,37 +118,41 @@ describe('createPetTroupeClock', () => {
     expect(frames.size + timers.size).toBe(0)
   })
 
-  it('keeps a still pet in its slot, facing right, while another walks and its activity changes', () => {
-    const { host, advance } = fakeHost()
+  it('lies still pets side by side from the right end in order, closing gaps and stepping left of a pill', () => {
+    const { host, advance, frames, timers } = fakeHost()
     const clock = createPetTroupeClock(host)
-    clock.setStage({ ...STAGE, obstacles: [{ left: 100, right: 200 }] })
+    clock.setStage(STAGE)
     clock.setMotion(true)
-    const stillPoses: PetTroupePose[] = []
-    const still = cast(0, stillPoses, 'waiting')
-    const lying = {
-      ...still.entry,
-      sinkPx: 3,
-      spec: { ...still.entry.spec, gait: null, still: true as const }
+    const lying = (order: number) => {
+      const pet = cast(order, [], 'waiting')
+      const entry = {
+        ...pet.entry,
+        sinkPx: 3,
+        spec: { ...pet.entry.spec, gait: null, still: true as const }
+      }
+      return { ...pet, entry }
     }
-    clock.cast('pet-0', lying)
-    const walker = cast(1, [], 'idle')
-    clock.cast('pet-1', walker.entry)
-    const x = (t: string) => Number(/translate3d\(([-\d.]+)px/.exec(t)?.[1])
-    const y = (t: string) => Number(/translate3d\([-\d.]+px, ([-\d.]+)px/.exec(t)?.[1])
-    const placed = still.element.style.transform
-    // Its even slot (173 of 600 for the first of two) overlaps the floating 100–200, so it lies just past it, at 204,
-    // its bottom 3 px below the edge.
-    expect(x(placed) + 48 - 40).toBe(204)
-    expect(y(placed) + (48 - 40) / 2 + 40).toBe(STAGE.top + 3)
-    const walkerStart = walker.element.style.transform
-    advance(3000)
-    expect(walker.element.style.transform).not.toBe(walkerStart)
-    advance(27_000)
-    clock.cast('pet-0', { ...lying, spec: { ...lying.spec, busy: 2 } })
+    const pets = [lying(0), lying(1), lying(2)]
+    for (const [order, pet] of pets.entries()) {
+      clock.cast(`pet-${order}`, pet.entry)
+    }
+    // The drawn box is the overlay's right 40 of 48 px.
+    const x = (pet: { element: { style: { transform: string } } }) =>
+      Number(/translate3d\(([-\d.]+)px/.exec(pet.element.style.transform)?.[1]) + 48 - 40
+    const y = (pet: { element: { style: { transform: string } } }) =>
+      Number(/translate3d\([-\d.]+px, ([-\d.]+)px/.exec(pet.element.style.transform)?.[1])
+    expect(pets.map(x)).toEqual([560, 516, 472])
+    expect(y(pets[0]) + (48 - 40) / 2 + 40).toBe(STAGE.top + 3)
+
+    clock.release('pet-1')
+    expect([x(pets[0]), x(pets[2])]).toEqual([560, 516])
+
+    clock.cast('pet-1', pets[1].entry)
+    clock.setStage({ ...STAGE, obstacles: [{ left: 540, right: 600 }] })
+    expect(pets.map(x)).toEqual([496, 452, 408])
+
     advance(10_000)
-    expect(still.element.style.transform).toBe(placed)
-    expect(stillPoses.every((p) => p.facing === 'right' && !p.moving && p.pause === null)).toBe(
-      true
-    )
+    expect(pets.map(x)).toEqual([496, 452, 408])
+    expect(frames.size + timers.size).toBe(0)
   })
 })

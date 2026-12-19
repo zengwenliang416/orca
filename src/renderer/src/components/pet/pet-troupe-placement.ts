@@ -41,33 +41,43 @@ function evenSlots(pets: readonly PetTroupeSpec[], edge: PetTroupeEdge): number[
   })
 }
 
-/** Pins every still pet to its even slot among all the pets, off what floats over the edge and apart from the other
- *  still pets, as a fixed member that walking pets keep clear of. Returns `pets` in order, and them unchanged when
- *  none lies still. */
+/** Lies the still pets side by side in order from the edge's right end leftwards, the first rightmost, and shifts
+ *  the whole row left past anything floating over the edge that it would cover; a row with no room left of it keeps
+ *  to the edge's left end. Returns `pets` in order, each still one with its `fixedX`, as a fixed member that walking
+ *  pets keep clear of. */
 export function pinStillPets(
   pets: readonly PetTroupeSpec[],
   obstacles: readonly PetTroupeSpec[],
-  edge: PetTroupeEdge,
-  random: () => number
+  edge: PetTroupeEdge
 ): PetTroupeSpec[] {
   const still = pets.filter((spec) => spec.still)
   if (still.length === 0) {
     return [...pets]
   }
-  const slots = evenSlots(pets, edge)
-  const slotted = pets.flatMap((spec, index): PetTroupeMember[] =>
-    spec.still ? [{ ...spec, ...freshState(spec, random), x: slots[index], facing: 'right' }] : []
-  )
-  const fixed = obstacles.map((spec): PetTroupeMember => ({
-    ...spec,
-    ...freshState(spec, random),
-    x: spec.fixedX ?? 0,
-    facing: 'right'
-  }))
-  const pinned = new Map(
-    separatePetTroupe([...slotted, ...fixed], edge, still).map((m) => [m.key, m.x])
-  )
-  return pets.map((spec) => (spec.still ? { ...spec, fixedX: pinned.get(spec.key) } : spec))
+  const span =
+    still.reduce((sum, spec) => sum + spec.width + 2 * spec.reach, 0) +
+    PET_TROUPE_GAP_PX * (still.length - 1)
+  let right = edge.left + edge.width
+  for (;;) {
+    const covered = obstacles.find((obstacle) => {
+      const left = obstacle.fixedX ?? 0
+      return (
+        left - PET_TROUPE_GAP_PX < right && left + obstacle.width + PET_TROUPE_GAP_PX > right - span
+      )
+    })
+    if (!covered) {
+      break
+    }
+    right = (covered.fixedX ?? 0) - PET_TROUPE_GAP_PX
+  }
+  let cursor = Math.max(right, edge.left + span)
+  const slots = new Map<string, number>()
+  for (const spec of still) {
+    const x = cursor - spec.reach - spec.width
+    slots.set(spec.key, x)
+    cursor = x - spec.reach - PET_TROUPE_GAP_PX
+  }
+  return pets.map((spec) => (spec.still ? { ...spec, fixedX: slots.get(spec.key) } : spec))
 }
 
 /** Places the pets on the edge: pets already there keep their spot (pulled inside the edge and apart), and a new

@@ -7,6 +7,9 @@ export type TuanziPetId =
   | typeof CODEX_TUANZI_PET_ID
   | typeof ANTIGRAVITY_TUANZI_PET_ID
 
+/** The only agent kinds that get a pet, in their fixed order on the composer: the first stands at the right end. */
+export const PET_AGENT_TYPES = ['claude', 'codex', 'antigravity'] as const
+
 /** The bundled pet each of these agent kinds shows until the user picks another one for it. */
 export const TUANZI_PET_BY_AGENT_TYPE: Readonly<Record<string, TuanziPetId>> = {
   claude: CLAUDE_TUANZI_PET_ID,

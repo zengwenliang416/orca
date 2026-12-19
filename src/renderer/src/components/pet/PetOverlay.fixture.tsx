@@ -3,7 +3,6 @@ import { defineFixture, type ComponentFixture } from '../../component-fixtures/c
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { codexV2Sprite } from '../../../../shared/pets/codex-pet-sprite-defaults'
 import type { PetPerchRect } from './pet-composer-perch'
-import { DEFAULT_PET_ID, OPENCODE_PET_ID } from './pet-model-ids'
 import { useAppStore } from '@/store'
 import { PetOverlay } from './PetOverlay'
 
@@ -127,29 +126,21 @@ function petScene({
   sessions,
   rect = WIDE,
   perched = true,
-  windowActive = true,
   pillLeft = null,
   paddedPetFor = null,
   bloomFor = null,
-  tuanzi = false,
-  size = 72
+  size = 60
 }: {
   sessions: FakeSession[]
   rect?: PetPerchRect
   perched?: boolean
-  windowActive?: boolean
   pillLeft?: number | null
   // Gives this agent kind the padded stand-in for an imported pet.
   paddedPetFor?: string | null
   // Gives this agent kind a Codex v2 pet, when the capture script serves its sheet.
   bloomFor?: string | null
-  // Claude and Codex show their own lying-still pets; otherwise walking bundled pets stand in for them.
-  tuanzi?: boolean
   size?: number
 }): ComponentFixture {
-  const walkers: Record<string, string> = tuanzi
-    ? {}
-    : { claude: DEFAULT_PET_ID, codex: OPENCODE_PET_ID }
   const edge =
     pillLeft === null
       ? rect
@@ -161,7 +152,7 @@ function petScene({
       petSize: size,
       petPerchOnComposer: perched,
       petPerchComposerRects: perched ? { 'fixture-composer': edge } : {},
-      petIdByAgentType: walkers,
+      petIdByAgentType: {},
       ...(paddedPetFor
         ? {
             customPets: [
@@ -173,20 +164,20 @@ function petScene({
                 kind: 'image' as const
               }
             ],
-            petIdByAgentType: { ...walkers, [paddedPetFor]: PADDED_PET_ID }
+            petIdByAgentType: { [paddedPetFor]: PADDED_PET_ID }
           }
         : {}),
       ...(bloomFor
         ? {
             customPets: [bloomPet()],
-            petIdByAgentType: { ...walkers, [bloomFor]: BLOOM_PET_ID }
+            petIdByAgentType: { [bloomFor]: BLOOM_PET_ID }
           }
         : {})
     },
     setup: () => {
       // Stamped at render so freshness and the short dance read from the moment the scene shows.
       useAppStore.setState({ agentStatusByPaneKey: statuses(sessions) })
-      window.api.ui.isWindowActive = async () => windowActive
+      window.api.ui.isWindowActive = async () => true
       window.api.ui.onWindowActiveChanged = () => () => {}
       if (paddedPetFor) {
         Reflect.set(window.api, 'pet', { ...window.api.pet, read: paddedPetPng })
@@ -205,121 +196,62 @@ function petScene({
   })
 }
 
-export const loneIdle = petScene({ sessions: [] })
+const working = (agentType: string): FakeSession => ({
+  agentType,
+  state: 'working',
+  toolName: 'Edit'
+})
 
-export const claudeRunningCodexWaiting = petScene({
+export const threeKindsRunning = petScene({
+  sessions: [working('antigravity'), working('claude'), { agentType: 'codex', state: 'waiting' }]
+})
+
+export const claudeAlone = petScene({ sessions: [working('claude')] })
+
+export const codexAndAntigravity = petScene({
+  sessions: [working('codex'), working('antigravity')]
+})
+
+export const unknownGetsNoPet = petScene({
   sessions: [
-    { agentType: 'claude', state: 'working', toolName: 'Edit' },
-    { agentType: 'codex', state: 'waiting' }
+    working('claude'),
+    working('codex'),
+    working('antigravity'),
+    { agentType: 'unknown', state: 'waiting' },
+    { agentType: 'gemini', state: 'working', toolName: 'Read' }
   ]
 })
 
-export const claudeSingingCodexReview = petScene({
-  sessions: [
-    { agentType: 'claude', state: 'working', reply: 'Here is the plan:' },
-    { agentType: 'codex', state: 'done', endedAgoMs: 60_000 }
-  ]
+export const nothingRunning = petScene({
+  sessions: [{ agentType: 'claude', state: 'done', endedAgoMs: 60_000 }]
 })
 
-const threeKinds: FakeSession[] = [
-  { agentType: 'claude', state: 'working', toolName: 'Bash' },
-  { agentType: 'codex', state: 'working', toolName: 'Read' },
-  { agentType: 'gemini', state: 'done', succeeded: true }
-]
-
-export const threeKindsGeminiJustFinished = petScene({ sessions: threeKinds })
-
-export const narrowThreeKinds = petScene({ sessions: threeKinds, rect: NARROW })
-
-export const inactiveWindowStandsStill = petScene({
-  sessions: threeKinds.slice(0, 2),
-  windowActive: false
+export const claudeJustFinished = petScene({
+  sessions: [{ agentType: 'claude', state: 'done', succeeded: true }, working('codex')]
 })
 
-export const floatingAfterDrag = petScene({ sessions: threeKinds.slice(0, 2), perched: false })
-
-export const oneRunnerRoundTrip = petScene({
-  sessions: [{ agentType: 'claude', state: 'working', toolName: 'Edit' }]
+export const stepsLeftOfPill = petScene({
+  pillLeft: WIDE.left + WIDE.width - PILL_WIDTH,
+  sessions: [working('claude'), working('codex'), working('antigravity')]
 })
 
-export const runnerMeetsThinker = petScene({
-  sessions: [
-    { agentType: 'claude', state: 'working', toolName: 'Edit' },
-    { agentType: 'codex', state: 'working', toolName: 'Read' }
-  ]
+export const narrowThreeKinds = petScene({
+  rect: NARROW,
+  sessions: [working('claude'), working('codex'), working('antigravity')]
 })
 
-export const fourKindsThreeShown = petScene({
-  sessions: [
-    { agentType: 'claude', state: 'working', toolName: 'Edit' },
-    { agentType: 'codex', state: 'waiting' },
-    { agentType: 'gemini', state: 'working', toolName: 'Read' },
-    { agentType: 'opencode', state: 'done', endedAgoMs: 60_000 }
-  ]
+export const floatingAfterDrag = petScene({
+  perched: false,
+  sessions: [working('claude'), working('codex')]
 })
 
-export const threeSizesOneHeight = petScene({
-  size: 60,
-  paddedPetFor: 'gemini',
-  sessions: [
-    { agentType: 'claude', state: 'waiting' },
-    { agentType: 'codex', state: 'waiting' },
-    { agentType: 'gemini', state: 'waiting' }
-  ]
-})
-
-export const runnerTurning = petScene({
-  size: 60,
-  sessions: [{ agentType: 'claude', state: 'working', toolName: 'Edit' }]
-})
-
-export const runnerMeetsPill = petScene({
-  size: 60,
-  pillLeft: 330,
-  sessions: [
-    { agentType: 'claude', state: 'working', toolName: 'Edit' },
-    { agentType: 'gemini', state: 'working', toolName: 'Bash' }
-  ],
-  paddedPetFor: 'gemini'
-})
-
-export const bloomWalksAndTurns = petScene({
-  size: 90,
-  rect: { left: 40, top: 300, width: 420, obstacles: [] },
-  bloomFor: 'codex',
-  sessions: [{ agentType: 'codex', state: 'working', toolName: 'Edit' }]
+export const importedPetLyingInRow = petScene({
+  paddedPetFor: 'antigravity',
+  sessions: [working('claude'), working('antigravity')]
 })
 
 export const bloomFailed = petScene({
   size: 90,
   bloomFor: 'codex',
   sessions: [{ agentType: 'codex', state: 'done', failed: true }]
-})
-
-const tuanziKinds = ['claude', 'codex', 'antigravity']
-
-export const tuanziWorking = petScene({
-  tuanzi: true,
-  sessions: tuanziKinds.map((agentType) => ({ agentType, state: 'working', toolName: 'Edit' }))
-})
-
-export const tuanziWaiting = petScene({
-  tuanzi: true,
-  sessions: tuanziKinds.map((agentType) => ({ agentType, state: 'waiting' }))
-})
-
-export const tuanziFailed = petScene({
-  tuanzi: true,
-  sessions: tuanziKinds.map((agentType) => ({ agentType, state: 'done', failed: true }))
-})
-
-export const tuanziClaudeAlone = petScene({
-  tuanzi: true,
-  sessions: [{ agentType: 'claude', state: 'working', toolName: 'Edit' }]
-})
-
-export const tuanziBesidePill = petScene({
-  tuanzi: true,
-  pillLeft: 250,
-  sessions: tuanziKinds.map((agentType) => ({ agentType, state: 'working', toolName: 'Edit' }))
 })

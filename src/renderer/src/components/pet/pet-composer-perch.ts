@@ -1,6 +1,3 @@
-import type { PetAgentActivity } from './pet-agent-roster'
-import { petPerchGait } from './pet-perch-walk'
-
 type ViewportRect = { left: number; top: number; width: number; height: number }
 
 /** A horizontal stretch of the edge that something floating just above the composer covers. */
@@ -98,8 +95,7 @@ export function petPerchFitSize(rect: PetPerchRect, count: number, size: number)
 /** The pet's drawn box inside its `size` square overlay, which keeps it right-aligned and vertically centred. */
 export type PetSpriteBox = { width: number; height: number }
 
-/** How a pet holds the composer's top edge: `walk` strolls along it; `still` lies on it in its own slot, its bottom
- *  tucked under the edge, and never walks or turns. */
+/** How a pet's drawing meets the composer's top edge: `still` tucks its bottom under the edge; `walk` stands on it. */
 export type PetPerchStyle = 'walk' | 'still'
 
 /** Share of a still pet's drawn height that sits below the edge, hidden as if under the composer. */
@@ -108,22 +104,4 @@ export const PET_STILL_PERCH_SINK = 0.06
 /** Clips what a pet lying on the edge reaches below it, as if tucked under the composer; nothing for other pets. */
 export function petTuckClipPath(tuckedPx: number | null): string | undefined {
   return tuckedPx === null ? undefined : `inset(-100vh -100vw ${tuckedPx}px -100vw)`
-}
-
-export type PetPerchWalkGate = {
-  perch: PetPerchStyle
-  activity: PetAgentActivity
-  dragging: boolean
-  hovering: boolean
-}
-
-/** Walk only for a walking pet, in an activity with a gait, while nobody holds or hovers it; the troupe clock also
- *  holds every pet still while motion is not allowed or the edge has no room. */
-export function shouldPetPerchWalk(gate: PetPerchWalkGate): boolean {
-  return (
-    gate.perch === 'walk' &&
-    petPerchGait(gate.activity) !== null &&
-    !gate.dragging &&
-    !gate.hovering
-  )
 }
