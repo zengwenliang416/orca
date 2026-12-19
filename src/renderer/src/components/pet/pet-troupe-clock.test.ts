@@ -58,6 +58,7 @@ function cast(order: number, poses: PetTroupePose[], activity: 'idle' | 'waiting
     },
     size: 48,
     height: 40,
+    sinkPx: 0,
     element,
     onPose: (pose) => poses.push(pose)
   }
@@ -115,5 +116,39 @@ describe('createPetTroupeClock', () => {
     clock.setMotion(true)
     clock.cast('pet-0', cast(0, [], 'waiting').entry)
     expect(frames.size + timers.size).toBe(0)
+  })
+
+  it('keeps a still pet in its slot, facing right, while another walks and its activity changes', () => {
+    const { host, advance } = fakeHost()
+    const clock = createPetTroupeClock(host)
+    clock.setStage({ ...STAGE, obstacles: [{ left: 100, right: 200 }] })
+    clock.setMotion(true)
+    const stillPoses: PetTroupePose[] = []
+    const still = cast(0, stillPoses, 'waiting')
+    const lying = {
+      ...still.entry,
+      sinkPx: 3,
+      spec: { ...still.entry.spec, gait: null, still: true as const }
+    }
+    clock.cast('pet-0', lying)
+    const walker = cast(1, [], 'idle')
+    clock.cast('pet-1', walker.entry)
+    const x = (t: string) => Number(/translate3d\(([-\d.]+)px/.exec(t)?.[1])
+    const y = (t: string) => Number(/translate3d\([-\d.]+px, ([-\d.]+)px/.exec(t)?.[1])
+    const placed = still.element.style.transform
+    // Its even slot (173 of 600 for the first of two) overlaps the floating 100–200, so it lies just past it, at 204,
+    // its bottom 3 px below the edge.
+    expect(x(placed) + 48 - 40).toBe(204)
+    expect(y(placed) + (48 - 40) / 2 + 40).toBe(STAGE.top + 3)
+    const walkerStart = walker.element.style.transform
+    advance(3000)
+    expect(walker.element.style.transform).not.toBe(walkerStart)
+    advance(27_000)
+    clock.cast('pet-0', { ...lying, spec: { ...lying.spec, busy: 2 } })
+    advance(10_000)
+    expect(still.element.style.transform).toBe(placed)
+    expect(stillPoses.every((p) => p.facing === 'right' && !p.moving && p.pause === null)).toBe(
+      true
+    )
   })
 })

@@ -24,6 +24,8 @@ export type PetTroupeSpec = {
   hops: boolean
   /** Set for something floating over the edge: it stays at this x, and pets walk away from it. */
   fixedX?: number
+  /** Set for a pet lying still on the edge: it is pinned to its slot (see pinStillPets) and never moves. */
+  still?: true
 }
 
 /** A pet on the shared edge. `x` is its drawn box's left. While walking, `leg` holds the distance still to cover and

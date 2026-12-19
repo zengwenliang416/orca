@@ -8,7 +8,7 @@ import {
   type PetTroupeMember,
   type PetTroupeSpec
 } from './pet-troupe'
-import { placePetTroupe } from './pet-troupe-placement'
+import { pinStillPets, placePetTroupe } from './pet-troupe-placement'
 
 /** How a pet stands on the edge, which its actor renders: the way it faces, whether it walks, what it stops for. */
 export type PetTroupePose = { facing: PetFacing; moving: boolean; pause: PetPerchPause | null }
@@ -29,6 +29,8 @@ export type PetTroupeCast = {
   // The overlay square and the drawn box inside it, which sits right-aligned and vertically centred.
   size: number
   height: number
+  // How far the drawn box reaches below the edge, hidden as if under the composer.
+  sinkPx: number
   // Only its transform and transition are written.
   element: { style: Pick<CSSStyleDeclaration, 'transform' | 'transition'> }
   onPose: (pose: PetTroupePose) => void
@@ -90,7 +92,7 @@ export function createPetTroupeClock<Timer>(host: PetTroupeClockHost<Timer>): Pe
     if (!member || !cast || !stage) {
       return null
     }
-    const spriteTop = Math.max(0, stage.top - cast.height)
+    const spriteTop = Math.max(0, stage.top - cast.height + cast.sinkPx)
     return {
       x: member.x - (cast.size - member.width),
       y: spriteTop - (cast.size - cast.height) / 2
@@ -181,12 +183,14 @@ export function createPetTroupeClock<Timer>(host: PetTroupeClockHost<Timer>): Pe
       return
     }
     const ordered = [...casts.entries()].sort((a, b) => a[1].order - b[1].order)
-    const placed = placePetTroupe(
-      members,
-      [...ordered.map(([, cast]) => cast.spec), ...petTroupeObstacleSpecs(stage.obstacles)],
+    const obstacles = petTroupeObstacleSpecs(stage.obstacles)
+    const pets = pinStillPets(
+      ordered.map(([, cast]) => cast.spec),
+      obstacles,
       stage,
       host.random
     )
+    const placed = placePetTroupe(members, [...pets, ...obstacles], stage, host.random)
     const moved = placed.some((m) => {
       const before = members.get(m.key)
       return before !== undefined && Math.abs(before.x - m.x) > 0.5

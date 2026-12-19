@@ -17394,7 +17394,10 @@
           "models": {
             "7433516faf": "グレムリン",
             "a84d5677ff": "OpenCode",
-            "2528586aa7": "クラウディーノ"
+            "2528586aa7": "クラウディーノ",
+            "claudeTuanzi": "Claude Code Tuanzi",
+            "codexTuanzi": "Codex Tuanzi",
+            "antigravityTuanzi": "Antigravity Tuanzi"
           }
         }
       },

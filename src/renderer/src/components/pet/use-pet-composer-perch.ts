@@ -4,9 +4,11 @@ import type { PetAgentActivity } from './pet-agent-roster'
 import type { PetOverlayPosition } from './usePetOverlayPosition'
 import { usePetPointerInteraction, type PetPointerInteraction } from './usePetPointerInteraction'
 import {
+  PET_STILL_PERCH_SINK,
   petPerchFitSize,
   shouldPetPerchWalk,
   type PetPerchRect,
+  type PetPerchStyle,
   type PetSpriteBox
 } from './pet-composer-perch'
 import { petPerchBusyness, petPerchGait, petPerchHopMs } from './pet-perch-walk'
@@ -45,6 +47,8 @@ export type PetPerchedPointer = {
   pointer: PetPointerInteraction & { position: { x: number; y: number } }
   // While perched, the troupe clock writes the overlay's transform; floating, React places it.
   perched: boolean
+  // Perched and lying still: how far the drawn box reaches below the edge, to be clipped there; null otherwise.
+  tuckedPx: number | null
   overlayRef: (element: HTMLElement | null) => void
   // Attach to the drawn sprite box so the perch stands the sprite, not its overlay square, on the edge.
   spriteRef: (element: HTMLElement | null) => void
@@ -58,6 +62,7 @@ const STANDING: PetTroupePose = { facing: 'right', moving: false, pause: null }
  *  it beside the others at the dropped position. Dragging any pet turns perching off and moves the dropped position. */
 export function usePetPerchedPointer({
   size: chosenSize,
+  perch,
   activity,
   slot,
   directional,
@@ -66,6 +71,7 @@ export function usePetPerchedPointer({
   clock
 }: {
   size: number
+  perch: PetPerchStyle
   activity: PetAgentActivity
   slot: PetSlot
   // The sprite shows direction through running-left/right rows; other pets hop along instead of gliding.
@@ -91,7 +97,10 @@ export function usePetPerchedPointer({
     }
     dropped.moveTo({ x: next.x + offsetX, y: next.y })
   })
+  const still = perch === 'still'
+  const sinkPx = still ? Math.round(sprite.height * PET_STILL_PERCH_SINK) : 0
   const walks = shouldPetPerchWalk({
+    perch,
     activity,
     dragging: pointer.dragging,
     hovering: pointer.hovering
@@ -109,10 +118,12 @@ export function usePetPerchedPointer({
         reach,
         gait,
         busy: petPerchBusyness(activity),
-        hops: !directional
+        hops: !directional,
+        ...(still ? { still: true as const } : {})
       },
       size,
       height: sprite.height,
+      sinkPx,
       element: overlay,
       onPose: setPose
     })
@@ -128,6 +139,8 @@ export function usePetPerchedPointer({
     gait,
     activity,
     directional,
+    still,
+    sinkPx,
     size
   ])
   useLayoutEffect(() => {
@@ -151,6 +164,7 @@ export function usePetPerchedPointer({
     },
     pointer: { ...pointer, position },
     perched,
+    tuckedPx: perched && still ? sinkPx : null,
     overlayRef,
     spriteRef,
     badgeRef

@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { agentHostName } from '../../../../shared/agent-launch/catalog/agent-host-name'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
+import { useDocumentVisible } from './use-document-visible'
 import { usePetUrl } from './usePetUrl'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -26,10 +27,11 @@ import { petIdsForAgentTypes } from './pet-agent-pairing'
 import {
   PET_MOTION_KEYFRAMES_CSS,
   petActivityBadge,
-  petActivityMotion,
+  petBodyMotion,
   petStrideMotion,
   petTurnKeyframes
 } from './pet-activity-motion'
+import { petPerchStyle } from './pet-models'
 import { PET_PERCH_TURN_MS } from './pet-perch-walk'
 import {
   saveStoredPosition,
@@ -39,23 +41,9 @@ import {
 import { DetectedSpriteFrame, SpriteFrame } from './pet-sprite-frames'
 import { usePetPerchedPointer, type PetSlot } from './use-pet-composer-perch'
 import { useWindowActive } from '@/lib/window-activity/use-window-active'
-import type { PetPerchRect } from './pet-composer-perch'
+import { petTuckClipPath, type PetPerchRect } from './pet-composer-perch'
 import { createPetTroupeClock, type PetTroupeClock } from './pet-troupe-clock'
 import { PET_TROUPE_GAP_PX } from './pet-troupe'
-
-function useDocumentVisible(): boolean {
-  const [visible, setVisible] = useState(() =>
-    typeof document === 'undefined' ? true : document.visibilityState === 'visible'
-  )
-  useEffect(() => {
-    const onChange = (): void => {
-      setVisible(document.visibilityState === 'visible')
-    }
-    document.addEventListener('visibilitychange', onChange)
-    return () => document.removeEventListener('visibilitychange', onChange)
-  }, [])
-  return visible
-}
 
 type PetActorProps = {
   // Null for the lone pet shown while no agent kind has a fresh session.
@@ -88,15 +76,17 @@ function PetActor({
   const { url, sprite, detected } = usePetUrl(petId)
   const sheet = petSheetShape(sprite)
   const { rows } = sheet
-  const { size, stride, pointer, perched, overlayRef, spriteRef, badgeRef } = usePetPerchedPointer({
-    size: chosenSize,
-    activity,
-    slot,
-    directional: petSheetIsDirectional(rows),
-    dropped,
-    perchRect,
-    clock
-  })
+  const { size, stride, pointer, perched, tuckedPx, overlayRef, spriteRef, badgeRef } =
+    usePetPerchedPointer({
+      size: chosenSize,
+      perch: petPerchStyle(petId),
+      activity,
+      slot,
+      directional: petSheetIsDirectional(rows),
+      dropped,
+      perchRect,
+      clock
+    })
   const { position, dragging, dragAnimation, hovering, dragGeneration, handlers } = pointer
 
   useEffect(() => {
@@ -110,7 +100,7 @@ function PetActor({
   // Stationary/vertical grabs pause at frame 0; horizontal drags animate running rows, while body motion always pauses.
   const spriteAnimate = motionAllowed && (!dragging || dragAnimation !== null)
   // On the walk the stride moves the body, and a stop holds it still; otherwise the activity moves it.
-  const motion = stride.moving || stride.pause !== null ? null : petActivityMotion(activity)
+  const motion = petBodyMotion(activity, stride, tuckedPx !== null)
   const strideMotion = petStrideMotion(activity, stride)
   const motionAnimate = motionAllowed && !dragging
   const strideAnimation = petStrideAnimation(activity, stride, sheet)
@@ -205,7 +195,8 @@ function PetActor({
             touchAction: 'none',
             // Keep a minimum grab area while loading would otherwise collapse fit-content dimensions.
             minWidth: 24,
-            minHeight: 24
+            minHeight: 24,
+            clipPath: petTuckClipPath(tuckedPx)
           }}
         >
           <div
