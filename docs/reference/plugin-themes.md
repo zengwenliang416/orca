@@ -211,6 +211,8 @@ the background through (Orca Custom 1.4.312 and later; official Orca ignores the
   1 is opaque. The floor keeps at least 30% of each surface's color; still check text contrast over your
   brightest frame, since a light theme over a dark frame, or the reverse, loses contrast first.
 - `blur` (0 to 32, default 12) is the blur radius in pixels.
+- A plugin panel in the right sidebar adds no fill of its own under glass, so a panel page with a
+  transparent background shows the glass column behind it.
 - Code blocks, cards, menus and dialogs stay as they are. A chat split beside terminals in one tab
   stays opaque.
 - Without a `background`, or without `glass`, nothing changes. An installed theme with an

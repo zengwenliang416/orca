@@ -1847,6 +1847,14 @@ body[data-modal-overlay-open]
   background-color: transparent;
 }
 
+/* A plugin panel's frame adds no opaque fill over the glass column; the plugin page paints its own surface. */
+:root[data-theme-background][data-theme-glass]
+  [data-shell-card]
+  [data-right-sidebar-panel-column]
+  [data-plugin-frame] {
+  background-color: transparent;
+}
+
 /* Settings fades in over its page area; the frame behind it keeps the theme background or desktop from showing through. */
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
