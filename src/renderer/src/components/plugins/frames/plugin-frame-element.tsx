@@ -129,6 +129,7 @@ export function PluginFrameView({
         webpreferences={ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE}
         src={guest.url}
         title={title}
+        data-plugin-frame=""
         className="flex min-h-0 w-full flex-1 border-0 bg-background"
         style={dragStyle}
       />
@@ -145,6 +146,7 @@ export function PluginFrameView({
       srcDoc={srcDoc}
       onLoad={onLoad}
       title={title}
+      data-plugin-frame=""
       className="min-h-0 w-full flex-1 border-0 bg-background"
       style={dragStyle}
     />
