@@ -39,6 +39,16 @@ export function petActivityMotion(activity: PetAgentActivity): string | null {
   return ACTIVITY_MOTION[activity]
 }
 
+/** The body motion around the facing flip: none while the stride moves or stops the body, or for a pet lying still
+ *  on the edge, whose tucked-in bottom must stay put; otherwise the activity's. */
+export function petBodyMotion(
+  activity: PetAgentActivity,
+  stride: PetStride,
+  lyingStill: boolean
+): string | null {
+  return lyingStill || stride.moving || stride.pause !== null ? null : petActivityMotion(activity)
+}
+
 /** A glyph over the pet's head for activities a pose alone does not make obvious. */
 const ACTIVITY_BADGE: Record<PetAgentActivity, string | null> = {
   idle: null,

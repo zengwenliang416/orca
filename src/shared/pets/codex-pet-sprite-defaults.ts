@@ -39,6 +39,25 @@ export function codexAnimationsAtUniformFps(fps: number): Record<string, SpriteA
 
 export type CustomPetSprite = NonNullable<CustomPet['sprite']>
 
+/** Codex v1 sheets are 8×9: the nine animation rows only. */
+export const CODEX_PET_V1_GRID = { columns: 8, rows: 9 } as const
+
+/** The full sprite of a Codex v1 sheet with Codex timing, for sheets shipped without a manifest import. */
+export function codexV1Sprite(): CustomPetSprite {
+  const { columns, rows } = CODEX_PET_V1_GRID
+  return {
+    frameWidth: CODEX_PET_FRAME.width,
+    frameHeight: CODEX_PET_FRAME.height,
+    columns,
+    rows,
+    sheetWidth: CODEX_PET_FRAME.width * columns,
+    sheetHeight: CODEX_PET_FRAME.height * rows,
+    fps: CODEX_PET_DEFAULT_FPS,
+    defaultAnimation: CODEX_PET_DEFAULT_ANIMATION,
+    animations: { ...CODEX_PET_ANIMATIONS }
+  }
+}
+
 /** Codex v2 sheets (`spriteVersionNumber: 2`) are 8×11: the nine animation rows, then 16 look directions. */
 export const CODEX_PET_V2_SPRITE_VERSION = 2
 export const CODEX_PET_V2_GRID = { columns: 8, rows: 11 } as const

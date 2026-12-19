@@ -28,6 +28,48 @@ function freshState(
   }
 }
 
+/** The left of each pet's drawn box when the pets stand in order with equal gaps between their footprints and the
+ *  edge's ends. */
+function evenSlots(pets: readonly PetTroupeSpec[], edge: PetTroupeEdge): number[] {
+  const used = pets.reduce((sum, s) => sum + s.width + 2 * s.reach, 0)
+  const gap = Math.max(0, (edge.width - used) / (pets.length + 1))
+  let cursor = edge.left + gap
+  return pets.map((spec) => {
+    const x = cursor + spec.reach
+    cursor += spec.width + 2 * spec.reach + gap
+    return x
+  })
+}
+
+/** Pins every still pet to its even slot among all the pets, off what floats over the edge and apart from the other
+ *  still pets, as a fixed member that walking pets keep clear of. Returns `pets` in order, and them unchanged when
+ *  none lies still. */
+export function pinStillPets(
+  pets: readonly PetTroupeSpec[],
+  obstacles: readonly PetTroupeSpec[],
+  edge: PetTroupeEdge,
+  random: () => number
+): PetTroupeSpec[] {
+  const still = pets.filter((spec) => spec.still)
+  if (still.length === 0) {
+    return [...pets]
+  }
+  const slots = evenSlots(pets, edge)
+  const slotted = pets.flatMap((spec, index): PetTroupeMember[] =>
+    spec.still ? [{ ...spec, ...freshState(spec, random), x: slots[index], facing: 'right' }] : []
+  )
+  const fixed = obstacles.map((spec): PetTroupeMember => ({
+    ...spec,
+    ...freshState(spec, random),
+    x: spec.fixedX ?? 0,
+    facing: 'right'
+  }))
+  const pinned = new Map(
+    separatePetTroupe([...slotted, ...fixed], edge, still).map((m) => [m.key, m.x])
+  )
+  return pets.map((spec) => (spec.still ? { ...spec, fixedX: pinned.get(spec.key) } : spec))
+}
+
 /** Places the pets on the edge: pets already there keep their spot (pulled inside the edge and apart), and a new
  *  pet takes the middle of the widest free stretch, facing a random way after a random short rest so the troupe
  *  does not set off in step. With no room to walk, everyone stands evenly spread. */
@@ -39,13 +81,10 @@ export function placePetTroupe(
 ): PetTroupeMember[] {
   if (!petTroupeHasRoom(specs, edge)) {
     const pets = specs.filter((spec) => spec.fixedX === undefined)
-    const used = pets.reduce((sum, s) => sum + s.width + 2 * s.reach, 0)
-    const gap = Math.max(0, (edge.width - used) / (pets.length + 1))
-    let cursor = edge.left + gap
-    const spread = pets.map((spec): PetTroupeMember => {
+    const slots = evenSlots(pets, edge)
+    const spread = pets.map((spec, index): PetTroupeMember => {
       const kept = previous.get(spec.key)
-      const x = cursor + spec.reach
-      cursor += spec.width + 2 * spec.reach + gap
+      const x = slots[index]
       return {
         ...spec,
         ...freshState(spec, random),

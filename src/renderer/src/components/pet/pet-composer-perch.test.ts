@@ -57,7 +57,12 @@ describe('composerStackPerchEdge', () => {
 })
 
 describe('shouldPetPerchWalk', () => {
-  const walkable: PetPerchWalkGate = { activity: 'idle', dragging: false, hovering: false }
+  const walkable: PetPerchWalkGate = {
+    perch: 'walk',
+    activity: 'idle',
+    dragging: false,
+    hovering: false
+  }
 
   it('walks while idle, thinking or running and nobody holds or hovers the pet', () => {
     for (const activity of ['idle', 'thinking', 'running'] as const) {
@@ -69,7 +74,9 @@ describe('shouldPetPerchWalk', () => {
       { activity: 'review' },
       { activity: 'dancing' },
       { dragging: true },
-      { hovering: true }
+      { hovering: true },
+      { perch: 'still' },
+      { perch: 'still', activity: 'running' }
     ]
     for (const blocker of blockers) {
       expect(shouldPetPerchWalk({ ...walkable, ...blocker })).toBe(false)
