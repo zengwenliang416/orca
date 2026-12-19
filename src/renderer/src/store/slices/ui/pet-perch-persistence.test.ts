@@ -69,6 +69,7 @@ it('persists a pet per agent kind and drops choices that name no pet on hydratio
   )
   expect(reloaded.getState().petIdByAgentType).toEqual({
     codex: 'mine',
+    claude: 'gremlin-the-trickster',
     opencode: 'opencode-the-rogue'
   })
 })
