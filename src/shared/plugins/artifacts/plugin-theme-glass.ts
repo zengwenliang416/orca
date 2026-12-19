@@ -7,7 +7,7 @@ const SINCE = PLUGIN_THEME_GLASS_SINCE
 /** Blur radius in pixels. */
 export const PLUGIN_THEME_GLASS_BLUR = { min: 0, max: 32, default: 12 } as const
 /** Share of each glass surface's own color; the floor keeps text readable over a bright frame. */
-export const PLUGIN_THEME_GLASS_TINT = { min: 0.5, max: 1, default: 0.75 } as const
+export const PLUGIN_THEME_GLASS_TINT = { min: 0.3, max: 1, default: 0.75 } as const
 
 const createGlassFields = () => ({
   blur: z
