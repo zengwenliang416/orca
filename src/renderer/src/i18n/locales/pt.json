@@ -1296,7 +1296,7 @@
     "moveWorkspaceToNewWindow": "Mover Espaço de Trabalho para Nova Janela",
     "moveTabToNewWindow": "Mover Aba para Nova Janela",
     "moveBackToMainWindow": "Mover de Volta para a Janela Principal",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — {{appName}}"
   },
   "sessionHistory": {
     "status": {

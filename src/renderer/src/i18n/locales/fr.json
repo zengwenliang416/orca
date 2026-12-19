@@ -3087,7 +3087,7 @@
     "moveWorkspaceToNewWindow": "Déplacer l’espace de travail vers une nouvelle fenêtre",
     "moveTabToNewWindow": "Déplacer l’onglet vers une nouvelle fenêtre",
     "moveBackToMainWindow": "Ramener dans la fenêtre principale",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — {{appName}}"
   },
   "tray": {
     "openOrca": "Ouvrir Orca",

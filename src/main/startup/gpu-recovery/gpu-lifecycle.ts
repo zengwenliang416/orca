@@ -28,7 +28,7 @@ import {
 import { mainProcessState as state, gpuFallbackEnvironment } from '../main-process-state'
 import { mainWindow } from '../../window/app-window-registry'
 import { noteGpuInfoUpdate } from '../../diagnostics/gpu-process-activity'
-import { customProductName } from '../custom-product-name'
+import { customProductName } from '../../../shared/app-lifecycle/identity/custom-product-name'
 import { createGpuAccelerationAboutPanelOptions } from '../../menu/gpu-acceleration-about-panel'
 import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
 import { isWindowReadyForRecoveredPrompt } from './gpu-fallback-recovered-launch-gate'

@@ -3650,7 +3650,7 @@
     "moveWorkspaceToNewWindow": "Переместить рабочее пространство в новое окно",
     "moveTabToNewWindow": "Переместить вкладку в новое окно",
     "moveBackToMainWindow": "Вернуть в главное окно",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — {{appName}}"
   },
   "tray": {
     "openOrca": "Открыть Orca",

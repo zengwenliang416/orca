@@ -2405,7 +2405,7 @@
     "moveWorkspaceToNewWindow": "将工作区移至新窗口",
     "moveTabToNewWindow": "将标签页移至新窗口",
     "moveBackToMainWindow": "移回主窗口",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — {{appName}}"
   },
   "tray": {
     "openOrca": "打开 Orca",

@@ -115,7 +115,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../../i18n/main-i18n', () => ({
   translateMain: (_key: string, fallback: string, vars?: Record<string, string>) =>
-    vars ? fallback.replace('{{title}}', vars.title ?? '') : fallback
+    fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => vars?.[name] ?? '')
 }))
 vi.mock('../app-window-factory', () => ({
   openAppWindow: (opts: {

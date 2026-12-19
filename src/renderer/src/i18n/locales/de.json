@@ -3460,7 +3460,7 @@
     "moveWorkspaceToNewWindow": "Arbeitsbereich in neues Fenster verschieben",
     "moveTabToNewWindow": "Tab in neues Fenster verschieben",
     "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — {{appName}}"
   },
   "tray": {
     "openOrca": "Orca öffnen",

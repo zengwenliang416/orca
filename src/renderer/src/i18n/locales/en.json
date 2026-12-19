@@ -3475,7 +3475,7 @@
     "moveWorkspaceToNewWindow": "Move Workspace to New Window",
     "moveTabToNewWindow": "Move Tab to New Window",
     "moveBackToMainWindow": "Move Back to Main Window",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — {{appName}}"
   },
   "tray": {
     "openOrca": "Open Orca",

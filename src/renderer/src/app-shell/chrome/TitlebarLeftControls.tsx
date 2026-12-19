@@ -34,6 +34,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useMoveBackAction, useMoveBackDestinationLabel } from './window-move-back-action'
 import { appStoreActions } from '@/store/actions'
+import { customProductName } from '../../../../shared/app-lifecycle/identity/custom-product-name'
 
 type TitlebarControlRole = 'menu' | 'toggle' | 'back' | 'forward'
 type TitlebarControls = Record<TitlebarControlRole, HTMLButtonElement | null>
@@ -95,6 +96,7 @@ function useTitlebarControlFocusHandoff(controlsRef: React.RefObject<TitlebarCon
 /** Reuse left chrome across full-width and sidebar-width headers so controls/popovers stay consistent. */
 export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const t = useTranslate()
+  const appName = customProductName() ?? t('auto.App.5096cbbc86', 'Orca')
   const toggleSidebar = appStoreActions.toggleSidebar
   const isSecondaryWindow = isSecondaryAppWindow()
   const { movingBack, moveBack } = useMoveBackAction()
@@ -188,8 +190,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         {showSidebar && !hasCustomTitleBar && showTitlebarAppName && !isSecondaryWindow && (
           <ContextMenu onOpenChange={setAppNameMenuOpen}>
             <ContextMenuTrigger asChild>
-              <div className="titlebar-app-name" aria-label={t('auto.App.5096cbbc86', 'Orca')}>
-                <span className="titlebar-app-name-main">{t('auto.App.5096cbbc86', 'Orca')}</span>
+              <div className="titlebar-app-name" aria-label={appName}>
+                <span className="titlebar-app-name-main">{appName}</span>
               </div>
             </ContextMenuTrigger>
             {hasOpenedAppNameMenu ? (

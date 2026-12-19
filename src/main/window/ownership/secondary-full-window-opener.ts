@@ -1,5 +1,6 @@
 import { app, BrowserWindow } from 'electron'
 import { clampEditorFontZoomLevel } from '../../../shared/editor/editor-font-zoom'
+import { productDisplayName } from '../../../shared/app-lifecycle/identity/custom-product-name'
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
 import { resolveNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
@@ -249,8 +250,11 @@ export function createSecondaryFullWindowOpener(deps: {
     const defaults = DEFAULT_SECONDARY_WINDOW_SIZE[params.kind]
     const trimmedTitle = params.title?.trim()
     const resolvedTitle = trimmedTitle
-      ? translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: trimmedTitle })
-      : 'Orca'
+      ? translateMain('menu.windowTitleFormat', '{{title}} — {{appName}}', {
+          title: trimmedTitle,
+          appName: productDisplayName()
+        })
+      : productDisplayName()
     const win = openAppWindow({
       kind: params.kind,
       windowKey: params.windowKey,
