@@ -3,6 +3,7 @@ import { defineFixture, type ComponentFixture } from '../../component-fixtures/c
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { codexV2Sprite } from '../../../../shared/pets/codex-pet-sprite-defaults'
 import type { PetPerchRect } from './pet-composer-perch'
+import { DEFAULT_PET_ID, OPENCODE_PET_ID } from './pet-model-ids'
 import { useAppStore } from '@/store'
 import { PetOverlay } from './PetOverlay'
 
@@ -130,6 +131,7 @@ function petScene({
   pillLeft = null,
   paddedPetFor = null,
   bloomFor = null,
+  tuanzi = false,
   size = 72
 }: {
   sessions: FakeSession[]
@@ -141,8 +143,13 @@ function petScene({
   paddedPetFor?: string | null
   // Gives this agent kind a Codex v2 pet, when the capture script serves its sheet.
   bloomFor?: string | null
+  // Claude and Codex show their own lying-still pets; otherwise walking bundled pets stand in for them.
+  tuanzi?: boolean
   size?: number
 }): ComponentFixture {
+  const walkers: Record<string, string> = tuanzi
+    ? {}
+    : { claude: DEFAULT_PET_ID, codex: OPENCODE_PET_ID }
   const edge =
     pillLeft === null
       ? rect
@@ -154,6 +161,7 @@ function petScene({
       petSize: size,
       petPerchOnComposer: perched,
       petPerchComposerRects: perched ? { 'fixture-composer': edge } : {},
+      petIdByAgentType: walkers,
       ...(paddedPetFor
         ? {
             customPets: [
@@ -165,11 +173,14 @@ function petScene({
                 kind: 'image' as const
               }
             ],
-            petIdByAgentType: { [paddedPetFor]: PADDED_PET_ID }
+            petIdByAgentType: { ...walkers, [paddedPetFor]: PADDED_PET_ID }
           }
         : {}),
       ...(bloomFor
-        ? { customPets: [bloomPet()], petIdByAgentType: { [bloomFor]: BLOOM_PET_ID } }
+        ? {
+            customPets: [bloomPet()],
+            petIdByAgentType: { ...walkers, [bloomFor]: BLOOM_PET_ID }
+          }
         : {})
     },
     setup: () => {
@@ -283,4 +294,32 @@ export const bloomFailed = petScene({
   size: 90,
   bloomFor: 'codex',
   sessions: [{ agentType: 'codex', state: 'done', failed: true }]
+})
+
+const tuanziKinds = ['claude', 'codex', 'antigravity']
+
+export const tuanziWorking = petScene({
+  tuanzi: true,
+  sessions: tuanziKinds.map((agentType) => ({ agentType, state: 'working', toolName: 'Edit' }))
+})
+
+export const tuanziWaiting = petScene({
+  tuanzi: true,
+  sessions: tuanziKinds.map((agentType) => ({ agentType, state: 'waiting' }))
+})
+
+export const tuanziFailed = petScene({
+  tuanzi: true,
+  sessions: tuanziKinds.map((agentType) => ({ agentType, state: 'done', failed: true }))
+})
+
+export const tuanziClaudeAlone = petScene({
+  tuanzi: true,
+  sessions: [{ agentType: 'claude', state: 'working', toolName: 'Edit' }]
+})
+
+export const tuanziBesidePill = petScene({
+  tuanzi: true,
+  pillLeft: 250,
+  sessions: tuanziKinds.map((agentType) => ({ agentType, state: 'working', toolName: 'Edit' }))
 })
